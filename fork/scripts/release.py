@@ -11,7 +11,7 @@ v1.12.1, which predates the eth busy steps it removes, can no longer be released
 
 Regenerate the patch from a commit with
 
-    git format-patch --no-signature --stdout -1 <commit> | sed 's/[ ]*$//' > .github/release/<patch>
+    git format-patch --no-signature --stdout -1 <commit> | sed 's/[ ]*$//' > fork/patches/<patch>
 
 Stripping trailing spaces keeps the file within scripts/check_style.py; git apply reads an empty line as an empty
 context line.
@@ -30,7 +30,7 @@ from typing import NoReturn, TypedDict
 
 UPSTREAM_REPO = "tenstorrent/ttsim"
 UPSTREAM_URL = f"https://github.com/{UPSTREAM_REPO}"
-PATCH = Path(__file__).resolve().with_name("unit-tick.patch")
+PATCH = Path(__file__).resolve().parents[1] / "patches" / "unit-tick.patch"
 CANDIDATE_DIR = "candidate"
 COMMITTER = {
     "GIT_COMMITTER_NAME": "github-actions[bot]",

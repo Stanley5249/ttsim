@@ -54,7 +54,7 @@ Regenerate a patch using the command at the top of `release.py`. Versions for
 which the patch conflicts are not released; support requires adapting
 `unit-tick.patch` to them. Do not suppress simulator error checks to make a release pass.
 
-Lint, type-check, and test the controller from `.github/release`. It is a pixi
+Lint, type-check, and test the controller from `fork`. It is a pixi
 workspace with dev tools locked in `pixi.lock`. `scripts/check_style.py` skips
 its Python files and lockfile, which follow `ruff format` and pixi instead.
 
@@ -66,7 +66,7 @@ pixi run pytest
 ```
 
 Run the behavioral check with
-`python3 .github/release/test_wall_clock.py /absolute/path/to/libttsim.so`.
+`python3 fork/tests/test_wall_clock.py /absolute/path/to/libttsim.so`.
 The check exercises only simulator libraries, not hardware or model weights.
 It loads hand-assembled RV32I programs that read the wall clock twice in a row
 and store the difference: one on a busy eth core, and one on BRISC while its

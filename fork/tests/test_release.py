@@ -181,7 +181,7 @@ def test_publish(  # noqa: PLR0913  # pytest parameters
         assert f"make_latest={str(not newer_release).lower()}" in publish_calls[0].args
         assert any(c.args[:3] == ("gh", "release", "upload") for c in run.call_args_list)
         assert any(
-            f"`.github/release/{ci.PATCH.name}` (blob `patch`)" in arg for c in call.call_args_list for arg in c.args
+            f"`fork/patches/{ci.PATCH.name}` (blob `patch`)" in arg for c in call.call_args_list for arg in c.args
         )
     else:
         assert publish_calls == []

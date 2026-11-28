@@ -1,5 +1,5 @@
 # Releases each new upstream tenstorrent/ttsim vX.Y.Z release as vX.Y.Z-steps.N: the upstream commit with
-# .github/release/unit-tick.patch applied, built and tested by the Build workflow, and published with upstream's asset
+# fork/patches/unit-tick.patch applied, built and tested by the Build workflow, and published with upstream's asset
 # names (libttsim_wh.so, libttsim_wh_x2.so, ...) so tools that download upstream releases can point here.
 # The daily run takes the highest upstream release and stops early once that is released; a manual run may name an
 # older one to backfill. Upstream code never runs with write access: the publish job only applies the patch and uploads.
@@ -47,7 +47,7 @@ jobs:
         GH_TOKEN: ${{ github.token }}
         TAG: ${{ inputs.tag }}
       run: |
-        .github/release/release.py plan "$TAG" >> "$GITHUB_OUTPUT"
+        fork/scripts/release.py plan "$TAG" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
@@ -87,7 +87,7 @@ jobs:
         TTSIM_DIST: ${{ github.workspace }}/dist
       run: |
         pixi exec -s "rattler-build 0.80.*" -- \
-          rattler-build build --recipe .github/release/conda/recipe.yaml --output-dir conda
+          rattler-build build --recipe fork/conda/recipe.yaml --output-dir conda
         sha256sum conda/linux-64/*.conda
 
     - uses: actions/upload-artifact@v7
@@ -133,7 +133,7 @@ jobs:
         UPSTREAM_SHA: ${{ needs.plan.outputs.upstream_sha }}
         CANDIDATE: ${{ needs.plan.outputs.candidate }}
       run: |
-        .github/release/release.py publish "$RELEASE_TAG" "$UPSTREAM_TAG" "$UPSTREAM_SHA" "$CANDIDATE" dist
+        fork/scripts/release.py publish "$RELEASE_TAG" "$UPSTREAM_TAG" "$UPSTREAM_SHA" "$CANDIDATE" dist
 
     - name: Summarize Conda Package
       env:

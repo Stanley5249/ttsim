@@ -18,6 +18,7 @@ ruff = "*"
 
 [tool.ruff]
 line-length = 120
+src = ["scripts", "tests"]
 
 [tool.ruff.format]
 line-ending = "lf"
@@ -40,6 +41,9 @@ convention = "google"
 
 [tool.pyrefly]
 preset = "strict"
+search-path = ["scripts"]
 
 [tool.pytest.ini_options]
 python_files = ["test_release.py"]
+pythonpath = ["scripts"]
+testpaths = ["tests"]

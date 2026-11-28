@@ -14,7 +14,7 @@ skip_files = {
 }
 
 # Fork release tooling follows ruff format and keeps a pixi-generated lockfile, so those files have their own checks
-skip_tool_dir = '.github/release/'
+skip_tool_dir = 'fork/'
 skip_tool_suffix = '.py'
 skip_tool_lockfile = 'pixi.lock'
 

@@ -14,7 +14,7 @@ package:
 source:
   - path: ${{ env.get("TTSIM_DIST") }}
   # The license and notice that Apache-2.0 requires to travel with the binaries
-  - path: ../../..
+  - path: ../..
     filter:
       - LICENSE
       - NOTICE
