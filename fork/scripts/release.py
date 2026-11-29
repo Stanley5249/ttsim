@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """Release an upstream tenstorrent/ttsim vX.Y.Z as the fork release vX.Y.Z-steps.N.
 
-A release is the upstream tag commit with unit-tick.patch applied on top. The patch steps each Tensix tile and eth core
-once per clock, so the wall clock, which counts clocks, never repeats on one core. The -steps.N
-suffix stays from the earlier stepping-clock patch, so tags keep one numbering per upstream version. The candidate
-commit is a pure function of the upstream commit and the patch for its tag (fixed committer, committer date taken from
-the patch), so every job rebuilds the same SHA instead of passing commits between jobs. Published tags are the only
-state: a tag whose tree equals the candidate's is that release. An upstream version the patch does not fit, such as
-v1.12.1, which predates the eth busy steps it removes, can no longer be released; its published builds stay.
+A release is the upstream tag commit with its unit-tick patch from fork/patches applied on top. The patch steps each
+Tensix tile and eth core once per clock, so the wall clock never repeats on one core. The -steps.N suffix stays from
+the earlier stepping-clock patch, so tags keep one numbering per upstream version. The candidate commit depends on the
+upstream commit and the patch (fixed committer, committer date taken from the patch), so every job rebuilds the same SHA
+instead of passing commits between jobs. Fork tags and their release records are the only state: a published tag
+whose tree equals the candidate's is that release, and an unpublished tag at the candidate commit is resumed.
+Regenerate a patch from a commit with
 
-Regenerate the patch from a commit with
-
-    git format-patch --no-signature --stdout -1 <commit> | sed 's/[ ]*$//' > fork/patches/<patch>
+    git format-patch --no-signature --stdout -1 <commit> | sed 's/[ ]*$//' > <patch-path>
 
 Stripping trailing spaces keeps the file within scripts/check_style.py; git apply reads an empty line as an empty
 context line.
@@ -30,7 +28,12 @@ from typing import NoReturn, TypedDict
 
 UPSTREAM_REPO = "tenstorrent/ttsim"
 UPSTREAM_URL = f"https://github.com/{UPSTREAM_REPO}"
-PATCH = Path(__file__).resolve().parents[1] / "patches" / "unit-tick.patch"
+PATCH_DIR = Path(__file__).resolve().parents[1] / "patches"
+PATCHES = {
+    "v1.15.1": "unit-tick.patch",
+    "v1.16.0": "unit-tick.patch",
+    "v1.17.0": "v1.17.0/unit-tick.patch",
+}
 CANDIDATE_DIR = "candidate"
 COMMITTER = {
     "GIT_COMMITTER_NAME": "github-actions[bot]",
@@ -142,9 +145,16 @@ def resolve_upstream(tag: str) -> str:
     return sha
 
 
+def patch_for_tag(tag: str) -> Path:
+    """Return the unit-tick patch for a supported upstream tag."""
+    if tag not in PATCHES:
+        die(f"no unit-tick patch for upstream {tag}; add it to PATCHES in release.py")
+    return PATCH_DIR / PATCHES[tag]
+
+
 def make_candidate(tag: str, upstream_sha: str) -> str:
     """Check out upstream_sha in a worktree and apply the patch, failing on anything but a clean apply."""
-    patch = PATCH
+    patch = patch_for_tag(tag)
     run("git", "fetch", "--no-tags", UPSTREAM_URL, upstream_sha, attempts=NETWORK_ATTEMPTS)
     git("worktree", "add", "--detach", CANDIDATE_DIR, upstream_sha)
     applied = run(
@@ -153,8 +163,8 @@ def make_candidate(tag: str, upstream_sha: str) -> str:
     if applied.returncode != 0:
         git("am", "--abort", cwd=CANDIDATE_DIR)
         if run("git", "apply", "--check", "--reverse", str(patch), cwd=CANDIDATE_DIR, check=False).returncode == 0:
-            die(f"upstream {tag} ({upstream_sha}) already contains the patch; retire or rewrite {patch.name}")
-        die(f"{patch.name} does not apply to upstream {tag} ({upstream_sha}):\n{applied.stdout}{applied.stderr}")
+            die(f"upstream {tag} ({upstream_sha}) already contains the patch; retire or rewrite {patch}")
+        die(f"{patch} does not apply to upstream {tag} ({upstream_sha}):\n{applied.stdout}{applied.stderr}")
     return git("rev-parse", "HEAD", cwd=CANDIDATE_DIR)
 
 
@@ -191,7 +201,7 @@ def plan(args: argparse.Namespace) -> None:
         if git("rev-parse", f"{steps_tag}^{{tree}}") != tree:
             continue
         if is_published(repo, steps_tag):
-            log(f"{steps_tag} already releases upstream {tag} ({upstream_sha}) with {PATCH.name}")
+            log(f"{steps_tag} already releases upstream {tag} ({upstream_sha})")
             release_tag = ""
         elif git("rev-parse", f"{steps_tag}^{{commit}}") == candidate:
             log(f"{steps_tag} was tagged but not published; resuming it")
@@ -257,7 +267,7 @@ def publish(args: argparse.Namespace) -> None:
         log(f"{args.release_tag} is already published; leaving it as is")
         return
     server = os.environ["GITHUB_SERVER_URL"]
-    patch = PATCH
+    patch = patch_for_tag(args.upstream_tag)
     patch_path = patch.relative_to(Path(__file__).resolve().parents[2])
     notes = (
         f"Upstream [`{args.upstream_tag}`]({UPSTREAM_URL}/releases/tag/{args.upstream_tag}) (`{args.upstream_sha}`) "

@@ -9,7 +9,7 @@ import pytest
 
 import release as ci
 
-TAG = "v1.0.0-steps.1"
+TAG = "v1.17.0-steps.1"
 
 
 def release(tag: str, *, draft: bool = False, prerelease: bool = False) -> ci.Release:
@@ -43,14 +43,22 @@ def test_highest_version_ignores_draft_and_prerelease(monkeypatch: pytest.Monkey
     assert ci.select_tag("") == "v1.10.0"
 
 
-def test_candidate_applies_the_patch(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The candidate a build job rebuilds applies unit-tick.patch."""
-    run = Mock(return_value=Mock(returncode=0))
-    monkeypatch.setattr(ci, "run", run)
-    monkeypatch.setattr(ci, "git", Mock(return_value="candidate"))
-    ci.candidate(argparse.Namespace(upstream_tag="v1.16.0", upstream_sha="upstream", candidate="candidate"))
-    applied = [c.args for c in run.call_args_list if c.args[:2] == ("git", "am")]
-    assert applied == [("git", "am", "--committer-date-is-author-date", str(ci.PATCH))]
+@pytest.mark.parametrize(
+    ("tag", "patch"),
+    [
+        ("v1.15.1", "unit-tick.patch"),
+        ("v1.16.0", "unit-tick.patch"),
+        ("v1.17.0", "v1.17.0/unit-tick.patch"),
+        ("v1.14.0", None),
+    ],
+)
+def test_patch_for_tag(tag: str, patch: str | None) -> None:
+    """Supported tags have a patch and unsupported tags fail."""
+    if patch is None:
+        with pytest.raises(SystemExit):
+            ci.patch_for_tag(tag)
+    else:
+        assert ci.patch_for_tag(tag) == ci.PATCH_DIR / patch
 
 
 def test_moved_upstream_tag_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -64,7 +72,7 @@ def test_moved_upstream_tag_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None
         return "original-upstream"
 
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
-    monkeypatch.setattr(ci, "select_tag", Mock(return_value="v1.0.0"))
+    monkeypatch.setattr(ci, "select_tag", Mock(return_value="v1.17.0"))
     monkeypatch.setattr(ci, "resolve_upstream", Mock(return_value="moved-upstream"))
     monkeypatch.setattr(ci, "make_candidate", Mock(return_value="candidate"))
     monkeypatch.setattr(ci, "run", Mock())
@@ -111,7 +119,6 @@ def test_plan_matches_tags_by_tree(  # noqa: PLR0913  # pytest parameters
     assert f"release_tag={expected}\n" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("upstream_tag", ["v1.0.0", "v1.15.1"])
 @pytest.mark.parametrize(
     ("draft", "valid_assets", "newer_release"),
     [
@@ -120,10 +127,9 @@ def test_plan_matches_tags_by_tree(  # noqa: PLR0913  # pytest parameters
         pytest.param(False, False, False, id="public-release-with-changed-assets-fails-without-overwrite"),
     ],
 )
-def test_publish(  # noqa: PLR0913  # pytest parameters
+def test_publish(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    upstream_tag: str,
     *,
     draft: bool,
     valid_assets: bool,
@@ -132,7 +138,7 @@ def test_publish(  # noqa: PLR0913  # pytest parameters
     """Publishing resumes drafts, verifies uploads, and never touches a public release."""
     for name in ci.REQUIRED_LIBS:
         (tmp_path / name).write_bytes(b"library")
-    (tmp_path / "ttsim-1.0.0+steps.1-0.conda").write_bytes(b"package")
+    (tmp_path / "ttsim-1.17.0+steps.1-0.conda").write_bytes(b"package")
     # A rerun must regenerate this file, not include its own previous hash
     (tmp_path / ci.SUMS).write_text("stale")
     record = release(TAG, draft=draft)
@@ -166,7 +172,7 @@ def test_publish(  # noqa: PLR0913  # pytest parameters
     monkeypatch.setattr(ci, "list_releases", Mock(return_value=releases))
     monkeypatch.setattr(ci, "gh_api", call)
     args = argparse.Namespace(
-        dist=str(tmp_path), upstream_tag=upstream_tag, upstream_sha="upstream", candidate="candidate", release_tag=TAG
+        dist=str(tmp_path), upstream_tag="v1.17.0", upstream_sha="upstream", candidate="candidate", release_tag=TAG
     )
 
     if valid_assets:
@@ -181,7 +187,9 @@ def test_publish(  # noqa: PLR0913  # pytest parameters
         assert f"make_latest={str(not newer_release).lower()}" in publish_calls[0].args
         assert any(c.args[:3] == ("gh", "release", "upload") for c in run.call_args_list)
         assert any(
-            f"`fork/patches/{ci.PATCH.name}` (blob `patch`)" in arg for c in call.call_args_list for arg in c.args
+            "`fork/patches/v1.17.0/unit-tick.patch` (blob `patch`)" in arg
+            for c in call.call_args_list
+            for arg in c.args
         )
     else:
         assert publish_calls == []

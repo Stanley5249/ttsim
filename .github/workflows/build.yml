@@ -96,26 +96,24 @@ jobs:
       run: |
         ./make.py :build
 
-    - name: Hash Build Outputs
+    # Releases ship these libraries, named like the upstream assets (libttsim_wh.so, libttsim_wh_x2.so, ...)
+    - name: Collect Libraries
       run: |
-        sha256sum src/_out/{debug,release}_{wh,bh}/libttsim.so
+        mkdir "$GITHUB_WORKSPACE/dist"
+        cd src/_out
+        prefix=
+        if [ ! -f wh/libttsim.so ]; then prefix=release_; fi
+        for lib in "$prefix"{wh,bh}{,_x*}/libttsim.so; do
+          variant=${lib%%/*}
+          cp "$lib" "$GITHUB_WORKSPACE/dist/libttsim_${variant#release_}.so"
+        done
+        sha256sum "$GITHUB_WORKSPACE"/dist/*
 
     - name: Test Unit Tick Wall Clock
       run: |
         for chip in wh bh; do
-          python3 "$GITHUB_WORKSPACE/fork/tests/test_wall_clock.py" "src/_out/release_$chip/libttsim.so"
+          python3 "$GITHUB_WORKSPACE/fork/tests/test_wall_clock.py" "$GITHUB_WORKSPACE/dist/libttsim_$chip.so"
         done
-
-    # Releases ship these libraries, named like the upstream assets (libttsim_wh.so, libttsim_wh_x2.so, ...)
-    - name: Collect Libraries
-      if: inputs.candidate
-      run: |
-        mkdir "$GITHUB_WORKSPACE/dist"
-        for lib in src/_out/release_*/libttsim.so; do
-          variant=$(basename "$(dirname "$lib")")
-          cp "$lib" "$GITHUB_WORKSPACE/dist/libttsim_${variant#release_}.so"
-        done
-        sha256sum "$GITHUB_WORKSPACE"/dist/*
 
     - uses: actions/upload-artifact@v7
       if: inputs.candidate
