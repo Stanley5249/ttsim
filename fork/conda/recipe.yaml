@@ -37,6 +37,11 @@ build:
       cp "libttsim_$chip.so" libttsim_${chip}_x*.so "$PREFIX/lib/ttsim/$chip/"
     done
 
+requirements:
+  run:
+    # Match the release sysroot pinned in fork/pyproject.toml.
+    - __glibc >=2.34
+
 tests:
   - package_contents:
       files:

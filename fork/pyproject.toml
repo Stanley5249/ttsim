@@ -5,15 +5,18 @@ description = "Fork release tooling for tenstorrent/ttsim"
 requires-python = ">=3.10"
 dependencies = []
 
-# The dev tools; release.py itself runs on the runner's python3.
 [tool.pixi.workspace]
 channels = ["conda-forge"]
-platforms = ["linux-64"]
+platforms = [{ platform = "linux-64", glibc = "2.34" }]
 
 [tool.pixi.dependencies]
-python = ">=3.10"
+# The release build toolchain; the glibc 2.34 sysroot matches __glibc in conda/recipe.yaml
+gxx = "13.*"
+sysroot_linux-64 = "2.34.*"
+# Checks
 pyrefly = "*"
 pytest = "*"
+python = ">=3.10"
 ruff = "*"
 
 [tool.ruff]

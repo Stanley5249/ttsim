@@ -39,7 +39,7 @@ jobs:
 
     - uses: prefix-dev/setup-pixi@v0.11.3
       with:
-        manifest-path: fork/pyproject.toml
+        working-directory: fork
         activate-environment: true
 
     - name: Check Format
@@ -92,9 +92,15 @@ jobs:
       run: |
         scripts/check_style.py
 
+    - uses: prefix-dev/setup-pixi@v0.11.3
+      with:
+        working-directory: fork
+        activate-environment: true
+
     - name: Build Simulator
+      working-directory: fork
       run: |
-        ./make.py :build
+        scripts/build.sh ../candidate
 
     # Releases ship these libraries, named like the upstream assets (libttsim_wh.so, libttsim_wh_x2.so, ...)
     - name: Collect Libraries

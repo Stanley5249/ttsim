@@ -80,14 +80,14 @@ jobs:
     - uses: prefix-dev/setup-pixi@v0.11.3
       with:
         run-install: false
+        global-environments: rattler-build
 
     - name: Build Conda Package
       env:
         RELEASE_TAG: ${{ needs.plan.outputs.release_tag || format('{0}-steps.0', needs.plan.outputs.upstream_tag) }}
         TTSIM_DIST: ${{ github.workspace }}/dist
       run: |
-        pixi exec -s "rattler-build 0.80.*" -- \
-          rattler-build build --recipe fork/conda/recipe.yaml --output-dir conda
+        rattler-build build --recipe fork/conda/recipe.yaml --output-dir conda
         sha256sum conda/linux-64/*.conda
 
     - uses: actions/upload-artifact@v7
