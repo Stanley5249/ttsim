@@ -139,8 +139,7 @@ def test_publish(
     for name in ci.REQUIRED_LIBS:
         (tmp_path / name).write_bytes(b"library")
     (tmp_path / "ttsim-1.17.0+steps.1-0.conda").write_bytes(b"package")
-    # A rerun must regenerate this file, not include its own previous hash
-    (tmp_path / ci.SUMS).write_text("stale")
+    (tmp_path / ci.LEGACY_SUMS).write_text("stale")
     record = release(TAG, draft=draft)
     releases = [record]
     if newer_release:
@@ -150,7 +149,9 @@ def test_publish(
         if args:
             return record
         record["assets"] = [
-            {"name": p.name, "size": p.stat().st_size, "digest": f"sha256:{ci.sha256(p)}"} for p in tmp_path.iterdir()
+            {"name": p.name, "size": p.stat().st_size, "digest": f"sha256:{ci.sha256(p)}"}
+            for p in tmp_path.iterdir()
+            if p.name != ci.LEGACY_SUMS
         ]
         if not valid_assets:
             record["assets"][0]["digest"] = "sha256:wrong"
@@ -158,10 +159,11 @@ def test_publish(
 
     # For a public release, list_releases supplies its assets directly
     api("metadata")
+    record["assets"].append({"name": ci.LEGACY_SUMS, "size": 5, "digest": None})
     for key, value in {
         "GITHUB_REPOSITORY": "owner/repo",
         "GITHUB_SERVER_URL": "https://github.com",
-        "GITHUB_SHA": "control",
+        "GITHUB_ACTIONS": "true",
         "GITHUB_RUN_ID": "1",
     }.items():
         monkeypatch.setenv(key, value)
@@ -185,15 +187,27 @@ def test_publish(
     if draft and valid_assets:
         assert len(publish_calls) == 1
         assert f"make_latest={str(not newer_release).lower()}" in publish_calls[0].args
-        assert any(c.args[:3] == ("gh", "release", "upload") for c in run.call_args_list)
-        assert any(
-            "`fork/patches/v1.17.0/unit-tick.patch` (blob `patch`)" in arg
-            for c in call.call_args_list
-            for arg in c.args
-        )
+        upload = next(c.args for c in run.call_args_list if c.args[:3] == ("gh", "release", "upload"))
+        assert str(tmp_path / ci.LEGACY_SUMS) not in upload
+        assert any(c.args[:5] == ("gh", "release", "delete-asset", TAG, ci.LEGACY_SUMS) for c in run.call_args_list)
+        notes = next(arg for c in call.call_args_list for arg in c.args if arg.startswith("body="))
+        assert "/actions/runs/1" in notes
+        assert "/fork/patches/v1.17.0/unit-tick.patch" in notes
+        assert "ttsim-1.17.0%2Bsteps.1-0.conda" in notes
     else:
         assert publish_calls == []
-    assert f"  {ci.SUMS}" not in (tmp_path / ci.SUMS).read_text()
+
+
+def test_local_notes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Local notes keep provenance without linking a GitHub Actions run."""
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("GITHUB_SERVER_URL", raising=False)
+    monkeypatch.setattr(ci, "git", Mock(return_value="control"))
+    args = argparse.Namespace(upstream_tag="v1.17.0", upstream_sha="upstream", candidate="candidate", release_tag=TAG)
+    notes = ci.release_notes(args, "owner/repo", Path("ttsim-1.17.0+steps.1-0.conda"))
+    assert "Local build" in notes
+    assert "https://github.com/owner/repo/commit/control" in notes
+    assert "/actions/runs/" not in notes
 
 
 def test_release_needs_its_conda_package(tmp_path: Path) -> None:
@@ -201,11 +215,11 @@ def test_release_needs_its_conda_package(tmp_path: Path) -> None:
     for name in ci.REQUIRED_LIBS:
         (tmp_path / name).write_bytes(b"library")
     with pytest.raises(SystemExit):
-        ci.write_sums(tmp_path)
+        ci.release_files(tmp_path)
     (tmp_path / "ttsim-1.0.0+steps.1-0.conda").write_bytes(b"package")
-    files, _ = ci.write_sums(tmp_path)
+    files = ci.release_files(tmp_path)
     assert tmp_path / "ttsim-1.0.0+steps.1-0.conda" in files
     # An extra package, even an empty one, is not this release's.
     (tmp_path / "ttsim-1.0.0+steps.1-1.conda").write_bytes(b"")
     with pytest.raises(SystemExit):
-        ci.write_sums(tmp_path)
+        ci.release_files(tmp_path)

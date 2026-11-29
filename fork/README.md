@@ -57,7 +57,20 @@ the fork tag (use `<upstream-tag>-steps.0` for local validation).
 rattler-build build --recipe fork/conda/recipe.yaml --output-dir conda
 ```
 
-Publishing requires the GitHub App configured in the Release workflow
+To verify a downloaded asset, run
+`gh release verify-asset <fork-tag> <file> --repo Stanley5249/ttsim`.
+
+To publish locally, use a pushed fork checkout and an authenticated `gh`.
+Put the Conda package beside the collected libraries in a release directory.
+Remove the candidate worktree, then pass the four values from `plan` and the
+release directory to `release.py publish`:
+
+```sh
+GITHUB_REPOSITORY=Stanley5249/ttsim fork/scripts/release.py publish \
+  <release-tag> <upstream-tag> <upstream-sha> <candidate-sha> <dist-directory>
+```
+
+Publishing in CI requires the GitHub App configured in the Release workflow
 (`RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`). The app needs Contents and
 Workflows write access because a release tag may include different workflow
 files from the default branch.

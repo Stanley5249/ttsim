@@ -118,7 +118,7 @@ jobs:
       with:
         token: ${{ steps.app-token.outputs.token }}
 
-    # The package joins the libraries in dist, so the release uploads, sums, and verifies it before going public
+    # The package joins the libraries in dist so the publisher can verify all uploaded assets before going public.
     - uses: actions/download-artifact@v8
       with:
         pattern: '{libs,conda}'

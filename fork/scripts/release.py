@@ -22,9 +22,11 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import NoReturn, TypedDict
+from urllib.parse import quote
 
 UPSTREAM_REPO = "tenstorrent/ttsim"
 UPSTREAM_URL = f"https://github.com/{UPSTREAM_REPO}"
@@ -41,7 +43,7 @@ COMMITTER = {
 }
 # The libraries a release must carry; the multi-chip ones are published too when built
 REQUIRED_LIBS = ["libttsim_wh.so", "libttsim_bh.so"]
-SUMS = "SHA256SUMS"
+LEGACY_SUMS = "SHA256SUMS"
 VERSION = re.compile(r"v\d+\.\d+\.\d+")
 STEPS_VERSION = re.compile(r"v\d+\.\d+\.\d+-steps\.\d+")
 NETWORK_ATTEMPTS = 3
@@ -230,31 +232,56 @@ def sha256(path: Path) -> str:
 
 def verify_assets(release: Release, files: list[Path]) -> None:
     """Fail unless the release assets match files by name, size, and digest."""
-    uploaded = {a["name"]: (a["size"], a.get("digest")) for a in release["assets"]}
+    uploaded = {
+        a["name"]: (a["size"], a.get("digest"))
+        for a in release["assets"]
+        if release["draft"] or a["name"] != LEGACY_SUMS
+    }
     expected = {path.name: (path.stat().st_size, f"sha256:{sha256(path)}") for path in files}
     if uploaded != expected:
         die(f"release {release['tag_name']} assets {uploaded} differ from the built {expected}")
 
 
-def write_sums(dist: Path) -> tuple[list[Path], str]:
-    """Check the required libraries and conda package, write SHA256SUMS, and return the files to upload."""
-    libs = sorted(path for path in dist.iterdir() if path.name != SUMS)
+def release_files(dist: Path) -> list[Path]:
+    """Check the required libraries and Conda package, and return the files to upload."""
+    files = sorted(path for path in dist.iterdir() if path.name != LEGACY_SUMS)
     for name in REQUIRED_LIBS:
         path = dist / name
         if not path.is_file() or path.stat().st_size == 0:
             die(f"{name} is missing or empty")
-    packages = [path for path in libs if path.suffix == ".conda"]
+    packages = [path for path in files if path.suffix == ".conda"]
     if len(packages) != 1 or not packages[0].is_file() or packages[0].stat().st_size == 0:
         die(f"expected one non-empty conda package in {dist}, found {[p.name for p in packages]}")
-    sums = "".join(f"{sha256(path)}  {path.name}\n" for path in libs)
-    (dist / SUMS).write_bytes(sums.encode())
-    return [*libs, dist / SUMS], sums
+    return files
+
+
+def release_notes(args: argparse.Namespace, repo: str, package: Path) -> str:
+    """Render the release's download and provenance links."""
+    server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+    project = f"{server}/{repo}"
+    control = git("rev-parse", "HEAD")
+    patch = patch_for_tag(args.upstream_tag)
+    patch_path = patch.relative_to(Path(__file__).resolve().parents[2]).as_posix()
+    blob = git("hash-object", str(patch))
+    run_id = os.environ.get("GITHUB_RUN_ID") if os.environ.get("GITHUB_ACTIONS") == "true" else None
+    build = f"[GitHub Actions run {run_id}]({project}/actions/runs/{run_id})" if run_id else "Local build"
+    download = f"{project}/releases/download/{args.release_tag}/{quote(package.name, safe='')}"
+    return (
+        f"Fork build of [ttsim {args.upstream_tag}]({UPSTREAM_URL}/releases/tag/{args.upstream_tag}).\n\n"
+        f"[Conda package]({download}) · "
+        f"[Compatibility and verification]({project}/blob/{control}/fork/README.md#conda-package)\n\n"
+        "## Build provenance\n\n"
+        f"- Upstream commit: [{args.upstream_sha[:7]}]({UPSTREAM_URL}/commit/{args.upstream_sha})\n"
+        f"- Patched commit: [{args.candidate[:7]}]({project}/commit/{args.candidate})\n"
+        f"- [Unit-tick patch (Git blob {blob})]({project}/blob/{control}/{patch_path})\n"
+        f"- {build} using fork tooling at [{control[:7]}]({project}/commit/{control})\n"
+    )
 
 
 def publish(args: argparse.Namespace) -> None:
     """Tag the candidate and publish the built libraries, resuming a draft left by an interrupted run."""
     repo = os.environ["GITHUB_REPOSITORY"]
-    files, sums = write_sums(Path(args.dist))
+    files = release_files(Path(args.dist))
 
     candidate(args)
     # Without --force, the push fails rather than moves a tag that points elsewhere
@@ -266,36 +293,33 @@ def publish(args: argparse.Namespace) -> None:
         verify_assets(release, files)
         log(f"{args.release_tag} is already published; leaving it as is")
         return
-    server = os.environ["GITHUB_SERVER_URL"]
-    patch = patch_for_tag(args.upstream_tag)
-    patch_path = patch.relative_to(Path(__file__).resolve().parents[2])
-    notes = (
-        f"Upstream [`{args.upstream_tag}`]({UPSTREAM_URL}/releases/tag/{args.upstream_tag}) (`{args.upstream_sha}`) "
-        f"with `{patch_path.as_posix()}` (blob `{git('hash-object', str(patch))}`), "
-        f"committed as `{args.candidate}`.\n\n"
-        f"Built, tested, and released by `{os.environ['GITHUB_SHA']}` in "
-        f"{server}/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}.\n\n"
-        f"```text\n{sums}```\n"
-    )
+    notes = release_notes(args, repo, next(path for path in files if path.suffix == ".conda"))
     paths = [str(path) for path in files]
     # A draft left by an interrupted run is not public yet, so its assets and notes may be replaced
     if release:
-        run("gh", "release", "upload", args.release_tag, *paths, "--clobber", attempts=NETWORK_ATTEMPTS)
+        if any(asset["name"] == LEGACY_SUMS for asset in release["assets"]):
+            run("gh", "release", "delete-asset", args.release_tag, LEGACY_SUMS, "--repo", repo, "--yes")
+        run("gh", "release", "upload", args.release_tag, *paths, "--repo", repo, "--clobber", attempts=NETWORK_ATTEMPTS)
         gh_api(f"repos/{repo}/releases/{release['id']}", "-X", "PATCH", "-f", f"body={notes}")
     else:
-        run(
-            "gh",
-            "release",
-            "create",
-            args.release_tag,
-            *paths,
-            "--draft",
-            "--verify-tag",
-            "--title",
-            args.release_tag,
-            "--notes",
-            notes,
-        )
+        with tempfile.TemporaryDirectory() as directory:
+            notes_path = Path(directory) / "notes.md"
+            notes_path.write_text(notes, encoding="utf-8", newline="\n")
+            run(
+                "gh",
+                "release",
+                "create",
+                args.release_tag,
+                *paths,
+                "--repo",
+                repo,
+                "--draft",
+                "--verify-tag",
+                "--title",
+                args.release_tag,
+                "--notes-file",
+                str(notes_path),
+            )
         release = next(r for r in list_releases(repo) if r["tag_name"] == args.release_tag)
 
     release = gh_api(f"repos/{repo}/releases/{release['id']}")
