@@ -2,4 +2,6 @@
 # Use GCC's built-in specs to omit conda-forge's absolute library RPATH.
 # Keep only the runtime libraries that the simulator actually uses.
 set -eu
-exec "$TTSIM_GXX" -specs="$TTSIM_GCC_SPECS" -Wl,--as-needed "$@"
+compiler="${CONDA_PREFIX:?Activate the Pixi environment}/bin/g++"
+specs=$("$compiler" -print-file-name=builtin.specs)
+exec "$compiler" -specs="$specs" -Wl,--as-needed "$@"

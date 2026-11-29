@@ -95,12 +95,10 @@ jobs:
     - uses: prefix-dev/setup-pixi@v0.11.3
       with:
         working-directory: fork
-        activate-environment: true
 
     - name: Build Simulator
       working-directory: fork
-      run: |
-        scripts/build.sh ../candidate
+      run: pixi run build
 
     # Releases ship these libraries, named like the upstream assets (libttsim_wh.so, libttsim_wh_x2.so, ...)
     - name: Collect Libraries

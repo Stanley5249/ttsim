@@ -19,6 +19,12 @@ pytest = "*"
 python = ">=3.10"
 ruff = "*"
 
+[tool.pixi.tasks.build]
+cwd = "../candidate"
+clean-env = true
+env = { LC_ALL = "C.UTF-8", TZ = "UTC", SOURCE_DATE_EPOCH = "0" }
+cmd = 'PATH="$PIXI_PROJECT_ROOT/scripts/toolchain:$CONDA_PREFIX/bin:/usr/bin:/bin" ./make.py --inherit-env :build'
+
 [tool.ruff]
 line-length = 120
 src = ["scripts", "tests"]

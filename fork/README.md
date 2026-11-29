@@ -33,10 +33,10 @@ for GitHub reads. Replace the tag to test a different supported version.
 
 ```sh
 GITHUB_REPOSITORY=Stanley5249/ttsim fork/scripts/release.py plan v1.17.0
-(cd fork && pixi run scripts/build.sh ../candidate -j 4)
+(cd fork && pixi run build -- -j 4)
 ```
 
-Use a fresh candidate, or pass `-c` to `build.sh` after a toolchain change.
+Use a fresh candidate, or run `pixi run build -- -c` after a toolchain change.
 Remove the candidate before running `plan` again with
 `git worktree remove candidate`. Add `--force` if build outputs remain.
 The [FP32 probe](tests/test_fp32_reload.py) runs in a separate TTNN environment
