@@ -26,7 +26,6 @@ import tempfile
 import time
 from pathlib import Path
 from typing import NoReturn, TypedDict
-from urllib.parse import quote
 
 UPSTREAM_REPO = "tenstorrent/ttsim"
 UPSTREAM_URL = f"https://github.com/{UPSTREAM_REPO}"
@@ -255,26 +254,17 @@ def release_files(dist: Path) -> list[Path]:
     return files
 
 
-def release_notes(args: argparse.Namespace, repo: str, package: Path) -> str:
-    """Render the release's download and provenance links."""
+def release_notes(args: argparse.Namespace, repo: str, control: str) -> str:
+    """Record the upstream source, patch, and build configuration."""
     server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
     project = f"{server}/{repo}"
-    control = git("rev-parse", "HEAD")
     patch = patch_for_tag(args.upstream_tag)
     patch_path = patch.relative_to(Path(__file__).resolve().parents[2]).as_posix()
-    blob = git("hash-object", str(patch))
     run_id = os.environ.get("GITHUB_RUN_ID") if os.environ.get("GITHUB_ACTIONS") == "true" else None
-    build = f"[GitHub Actions run {run_id}]({project}/actions/runs/{run_id})" if run_id else "Local build"
-    download = f"{project}/releases/download/{args.release_tag}/{quote(package.name, safe='')}"
+    build = f"Built in [GitHub Actions]({project}/actions/runs/{run_id})" if run_id else "Built locally"
     return (
-        f"Fork build of [ttsim {args.upstream_tag}]({UPSTREAM_URL}/releases/tag/{args.upstream_tag}).\n\n"
-        f"[Conda package]({download}) · "
-        f"[Compatibility and verification]({project}/blob/{control}/fork/README.md#conda-package)\n\n"
-        "## Build provenance\n\n"
-        f"- Upstream commit: [{args.upstream_sha[:7]}]({UPSTREAM_URL}/commit/{args.upstream_sha})\n"
-        f"- Patched commit: [{args.candidate[:7]}]({project}/commit/{args.candidate})\n"
-        f"- [Unit-tick patch (Git blob {blob})]({project}/blob/{control}/{patch_path})\n"
-        f"- {build} using fork tooling at [{control[:7]}]({project}/commit/{control})\n"
+        f"{build} from ttsim {args.upstream_tag} ({UPSTREAM_REPO}@{args.upstream_sha[:7]}) "
+        f"with the [unit-tick patch]({project}/blob/{control}/{patch_path}).\n"
     )
 
 
@@ -293,7 +283,7 @@ def publish(args: argparse.Namespace) -> None:
         verify_assets(release, files)
         log(f"{args.release_tag} is already published; leaving it as is")
         return
-    notes = release_notes(args, repo, next(path for path in files if path.suffix == ".conda"))
+    notes = release_notes(args, repo, git("rev-parse", "HEAD"))
     paths = [str(path) for path in files]
     # A draft left by an interrupted run is not public yet, so its assets and notes may be replaced
     if release:

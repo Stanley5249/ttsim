@@ -193,7 +193,7 @@ def test_publish(
         notes = next(arg for c in call.call_args_list for arg in c.args if arg.startswith("body="))
         assert "/actions/runs/1" in notes
         assert "/fork/patches/v1.17.0/unit-tick.patch" in notes
-        assert "ttsim-1.17.0%2Bsteps.1-0.conda" in notes
+        assert "tenstorrent/ttsim@upstrea" in notes
     else:
         assert publish_calls == []
 
@@ -202,11 +202,10 @@ def test_local_notes(monkeypatch: pytest.MonkeyPatch) -> None:
     """Local notes keep provenance without linking a GitHub Actions run."""
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.delenv("GITHUB_SERVER_URL", raising=False)
-    monkeypatch.setattr(ci, "git", Mock(return_value="control"))
     args = argparse.Namespace(upstream_tag="v1.17.0", upstream_sha="upstream", candidate="candidate", release_tag=TAG)
-    notes = ci.release_notes(args, "owner/repo", Path("ttsim-1.17.0+steps.1-0.conda"))
-    assert "Local build" in notes
-    assert "https://github.com/owner/repo/commit/control" in notes
+    notes = ci.release_notes(args, "owner/repo", "123456789")
+    assert notes.startswith("Built locally")
+    assert "/blob/123456789/fork/patches/v1.17.0/unit-tick.patch" in notes
     assert "/actions/runs/" not in notes
 
 
