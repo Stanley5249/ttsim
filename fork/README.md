@@ -3,7 +3,9 @@
 The [Release workflow](../.github/workflows/release.yml) checks the latest
 upstream release daily. To test or backfill a supported version, run the workflow
 with its upstream tag. Set `validate_only` to build, test, and package without
-publishing. Published tags and assets are immutable.
+publishing. Published tags and assets are immutable. The
+[fork release page](https://github.com/Stanley5249/ttsim/releases) lists assets
+and their provenance. The [upstream guide](../README.md) covers simulator usage.
 
 ## Patch maintenance
 
@@ -18,8 +20,8 @@ and build commit.
 
 For a new upstream tag, try the latest patch. If it conflicts, port it with
 `git am -3` and regenerate the patch using the command in
-[release.py](scripts/release.py). Add the tag and patch path to `PATCHES`.
-Keep the patches referenced by older supported tags.
+[release.py](scripts/release.py). Add the tag and patch path to `PATCHES` in
+the same script. Keep the patches referenced by older supported tags.
 
 ## Build and test
 
@@ -44,9 +46,10 @@ when the FP32 patch changes.
 
 ## Conda package
 
-The build supplies both the standalone libraries and the Conda package. Both
-require an x86-64-v3 CPU and glibc 2.34 or newer. TT-Metal consumers provide their
-own `soc_descriptor.yaml` beside the simulator library.
+The [Conda recipe](conda/recipe.yaml) packages the standalone libraries from
+the build. Both release formats require an x86-64-v3 CPU and glibc 2.34 or
+newer. TT-Metal consumers provide their own `soc_descriptor.yaml` beside the
+simulator library.
 
 For local packaging, install `rattler-build` with
 `pixi global install rattler-build`. Set `TTSIM_DIST` to the absolute path of
