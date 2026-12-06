@@ -13,8 +13,9 @@ and their provenance. The [upstream guide](../README.md) covers simulator usage.
 | --- | --- |
 | `v1.15.1`, `v1.16.0` | [Shared patch](patches/unit-tick.patch) |
 | `v1.17.0` | [v1.17.0 patch](patches/v1.17.0/unit-tick.patch) |
+| `v1.17.1` | [v1.17.1 patch](patches/v1.17.1/unit-tick.patch) |
 
-Both patches give each Tensix tile and eth core one step per clock and cover the
+All patches give each Tensix tile and eth core one step per clock and cover the
 Wormhole FP32 reload workaround (TEN-3868). Release notes record the patch blob
 and build commit.
 
@@ -34,7 +35,7 @@ To build locally, run these from the repository root with `gh` authenticated
 for GitHub reads. Replace the tag to test a different supported version.
 
 ```sh
-GITHUB_REPOSITORY=Stanley5249/ttsim fork/scripts/release.py plan v1.17.0
+GITHUB_REPOSITORY=Stanley5249/ttsim fork/scripts/release.py plan v1.17.1
 (cd fork && pixi run build -- -j 4)
 ```
 

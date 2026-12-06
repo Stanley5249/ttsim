@@ -49,6 +49,7 @@ def test_highest_version_ignores_draft_and_prerelease(monkeypatch: pytest.Monkey
         ("v1.15.1", "unit-tick.patch"),
         ("v1.16.0", "unit-tick.patch"),
         ("v1.17.0", "v1.17.0/unit-tick.patch"),
+        ("v1.17.1", "v1.17.1/unit-tick.patch"),
         ("v1.14.0", None),
     ],
 )
