@@ -12,7 +12,7 @@ lint: (_ruff "check")
 
 # Type-check Python.
 typecheck:
-    pixi run pyrefly check
+    pixi run pyrefly check --progress-bar=no --output-format=min-text
 
 # Test release decisions.
 test:

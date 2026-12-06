@@ -52,7 +52,7 @@ jobs:
       run: pixi run ruff check
 
     - name: Type Check
-      run: pixi run pyrefly check
+      run: pixi run pyrefly check --progress-bar=no --output-format=min-text
 
     - name: Test Release Decisions
       run: pixi run pytest
