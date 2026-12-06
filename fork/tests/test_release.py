@@ -9,7 +9,7 @@ import pytest
 
 import release as ci
 
-TAG = "v1.17.0-steps.1"
+TAG = "v1.17.0-conda.1"
 
 
 def release(tag: str, *, draft: bool = False, prerelease: bool = False) -> ci.Release:
@@ -87,7 +87,7 @@ def test_moved_upstream_tag_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None
     [
         pytest.param(True, "tree", "candidate", "", id="published-release-of-this-tree-needs-none"),
         pytest.param(False, "tree", "candidate", "v1.15.1-steps.1", id="tagged-unpublished-candidate-resumes"),
-        pytest.param(True, "old-tree", "old", "v1.15.1-steps.2", id="changed-tree-takes-the-next-suffix"),
+        pytest.param(True, "old-tree", "old", "v1.15.1-conda.1", id="steps-tag-starts-conda-numbering"),
     ],
 )
 def test_plan_matches_tags_by_tree(  # noqa: PLR0913  # pytest parameters
@@ -139,12 +139,12 @@ def test_publish(
     """Publishing resumes drafts, verifies uploads, and never touches a public release."""
     for name in ci.REQUIRED_LIBS:
         (tmp_path / name).write_bytes(b"library")
-    (tmp_path / "ttsim-1.17.0+steps.1-0.conda").write_bytes(b"package")
+    (tmp_path / "ttsim-1.17.0+conda.1-0.conda").write_bytes(b"package")
     (tmp_path / ci.LEGACY_SUMS).write_text("stale")
     record = release(TAG, draft=draft)
     releases = [record]
     if newer_release:
-        releases.append(release("v2.0.0-steps.1"))
+        releases.append(release("v2.0.0-conda.1"))
 
     def api(_path: str, *args: str) -> ci.Release:
         if args:
@@ -216,10 +216,10 @@ def test_release_needs_its_conda_package(tmp_path: Path) -> None:
         (tmp_path / name).write_bytes(b"library")
     with pytest.raises(SystemExit):
         ci.release_files(tmp_path)
-    (tmp_path / "ttsim-1.0.0+steps.1-0.conda").write_bytes(b"package")
+    (tmp_path / "ttsim-1.0.0+conda.1-0.conda").write_bytes(b"package")
     files = ci.release_files(tmp_path)
-    assert tmp_path / "ttsim-1.0.0+steps.1-0.conda" in files
+    assert tmp_path / "ttsim-1.0.0+conda.1-0.conda" in files
     # An extra package, even an empty one, is not this release's.
-    (tmp_path / "ttsim-1.0.0+steps.1-1.conda").write_bytes(b"")
+    (tmp_path / "ttsim-1.0.0+conda.1-1.conda").write_bytes(b"")
     with pytest.raises(SystemExit):
         ci.release_files(tmp_path)

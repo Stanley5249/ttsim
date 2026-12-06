@@ -1,4 +1,4 @@
-# Releases each new upstream tenstorrent/ttsim vX.Y.Z release as vX.Y.Z-steps.N: the upstream commit with
+# Releases each new upstream tenstorrent/ttsim vX.Y.Z release as vX.Y.Z-conda.N: the upstream commit with
 # its unit-tick patch from fork/patches applied, built and tested by the Build workflow, and published with upstream asset
 # names (libttsim_wh.so, libttsim_wh_x2.so, ...) so tools that download upstream releases can point here.
 # The daily run takes the highest upstream release and stops early once that is released; a manual run may name an
@@ -60,7 +60,7 @@ jobs:
       upstream_sha: ${{ needs.plan.outputs.upstream_sha }}
       candidate: ${{ needs.plan.outputs.candidate }}
 
-  # Repackages the libraries as one conda package; a validate_only run without a new release uses steps.0
+  # Repackages the libraries as one conda package; a validate_only run without a new release uses conda.0
   package:
     needs: [plan, build]
     runs-on: ubuntu-24.04
@@ -84,7 +84,7 @@ jobs:
 
     - name: Build Conda Package
       env:
-        RELEASE_TAG: ${{ needs.plan.outputs.release_tag || format('{0}-steps.0', needs.plan.outputs.upstream_tag) }}
+        RELEASE_TAG: ${{ needs.plan.outputs.release_tag || format('{0}-conda.0', needs.plan.outputs.upstream_tag) }}
         TTSIM_DIST: ${{ github.workspace }}/dist
       run: |
         rattler-build build --recipe fork/conda/recipe.yaml --output-dir conda

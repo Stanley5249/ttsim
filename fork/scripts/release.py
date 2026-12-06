@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Release an upstream tenstorrent/ttsim vX.Y.Z as the fork release vX.Y.Z-steps.N.
+"""Release an upstream tenstorrent/ttsim vX.Y.Z as the fork release vX.Y.Z-conda.N.
 
 A release is the upstream tag commit with its unit-tick patch from fork/patches applied on top. The patch steps each
-Tensix tile and eth core once per clock, so the wall clock never repeats on one core. The -steps.N suffix stays from
-the earlier stepping-clock patch, so tags keep one numbering per upstream version. The candidate commit depends on the
+Tensix tile and eth core once per clock, so the wall clock never repeats on one core. The -conda.N suffix matches the
+tt-metal fork; releases before it used -steps.N, and plan still reads those tags so an old version is never released
+twice. New numbers count only -conda.N tags. The candidate commit depends on the
 upstream commit and the patch (fixed committer, committer date taken from the patch), so every job rebuilds the same SHA
 instead of passing commits between jobs. Fork tags and their release records are the only state: a published tag
 whose tree equals the candidate's is that release, and an unpublished tag at the candidate commit is resumed.
@@ -45,7 +46,10 @@ COMMITTER = {
 REQUIRED_LIBS = ["libttsim_wh.so", "libttsim_bh.so"]
 LEGACY_SUMS = "SHA256SUMS"
 VERSION = re.compile(r"v\d+\.\d+\.\d+")
-STEPS_VERSION = re.compile(r"v\d+\.\d+\.\d+-steps\.\d+")
+SUFFIX = "conda"
+# Fork tags before the -conda.N suffix used -steps.N
+SUFFIXES = (SUFFIX, "steps")
+FORK_VERSION = re.compile(r"v\d+\.\d+\.\d+-(?:conda|steps)\.\d+")
 NETWORK_ATTEMPTS = 3
 
 
@@ -187,29 +191,37 @@ def plan(args: argparse.Namespace) -> None:
     upstream_sha = resolve_upstream(tag)
     candidate = make_candidate(tag, upstream_sha)
     tree = git("rev-parse", f"{candidate}^{{tree}}")
-    pattern = f"refs/tags/{tag}-steps.*"
-    run("git", "fetch", "--no-tags", f"https://github.com/{repo}", f"+{pattern}:{pattern}", attempts=NETWORK_ATTEMPTS)
-    numbers = sorted(
-        int(m[1])
-        for t in git("tag", "--list", f"{tag}-steps.*").split()
-        if (m := re.fullmatch(rf"{re.escape(tag)}-steps\.(\d+)", t))
+    patterns = [f"refs/tags/{tag}-{suffix}.*" for suffix in SUFFIXES]
+    run(
+        "git",
+        "fetch",
+        "--no-tags",
+        f"https://github.com/{repo}",
+        *(f"+{pattern}:{pattern}" for pattern in patterns),
+        attempts=NETWORK_ATTEMPTS,
     )
-    release_tag = f"{tag}-steps.{numbers[-1] + 1 if numbers else 1}"
-    for n in numbers:
-        steps_tag = f"{tag}-steps.{n}"
+    tags = sorted(
+        (m[1], int(m[2]))
+        for t in git("tag", "--list", *(f"{tag}-{suffix}.*" for suffix in SUFFIXES)).split()
+        if (m := re.fullmatch(rf"{re.escape(tag)}-({'|'.join(SUFFIXES)})\.(\d+)", t))
+    )
+    numbers = [n for suffix, n in tags if suffix == SUFFIX]
+    release_tag = f"{tag}-{SUFFIX}.{numbers[-1] + 1 if numbers else 1}"
+    for suffix, n in tags:
+        fork_tag = f"{tag}-{suffix}.{n}"
         # Every fork tag is one patch commit on its upstream base. Refuse a moved upstream tag.
-        if git("rev-parse", f"{steps_tag}^") != upstream_sha:
-            die(f"upstream {tag} no longer matches the base of {steps_tag}")
-        if git("rev-parse", f"{steps_tag}^{{tree}}") != tree:
+        if git("rev-parse", f"{fork_tag}^") != upstream_sha:
+            die(f"upstream {tag} no longer matches the base of {fork_tag}")
+        if git("rev-parse", f"{fork_tag}^{{tree}}") != tree:
             continue
-        if is_published(repo, steps_tag):
-            log(f"{steps_tag} already releases upstream {tag} ({upstream_sha})")
+        if is_published(repo, fork_tag):
+            log(f"{fork_tag} already releases upstream {tag} ({upstream_sha})")
             release_tag = ""
-        elif git("rev-parse", f"{steps_tag}^{{commit}}") == candidate:
-            log(f"{steps_tag} was tagged but not published; resuming it")
-            release_tag = steps_tag
+        elif git("rev-parse", f"{fork_tag}^{{commit}}") == candidate:
+            log(f"{fork_tag} was tagged but not published; resuming it")
+            release_tag = fork_tag
         else:
-            die(f"{steps_tag} holds the candidate source at another commit than {candidate} and is not published")
+            die(f"{fork_tag} holds the candidate source at another commit than {candidate} and is not published")
         break
     log(f"upstream {tag} ({upstream_sha}), candidate {candidate}, release {release_tag or 'none'}")
     print(f"upstream_tag={tag}")
@@ -318,7 +330,7 @@ def publish(args: argparse.Namespace) -> None:
 
     # A backfilled older version must not take the latest label from a newer one
     newest = max(
-        (r["tag_name"] for r in releases if not r["draft"] and STEPS_VERSION.fullmatch(r["tag_name"])),
+        (r["tag_name"] for r in releases if not r["draft"] and FORK_VERSION.fullmatch(r["tag_name"])),
         key=version,
         default=None,
     )

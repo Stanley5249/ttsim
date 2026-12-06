@@ -55,7 +55,7 @@ simulator library.
 For local packaging, install `rattler-build` with
 `pixi global install rattler-build`. Set `TTSIM_DIST` to the absolute path of
 the directory of collected `libttsim_<variant>.so` files and `RELEASE_TAG` to
-the fork tag (use `<upstream-tag>-steps.0` for local validation).
+the fork tag (use `<upstream-tag>-conda.0` for local validation).
 
 ```sh
 rattler-build build --recipe fork/conda/recipe.yaml --output-dir conda
