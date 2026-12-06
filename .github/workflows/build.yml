@@ -49,10 +49,10 @@ jobs:
       run: npx --yes oxfmt@latest --check
 
     - name: Lint
-      run: pixi run ruff check
+      run: pixi run ruff check --output-format=github
 
     - name: Type Check
-      run: pixi run pyrefly check --progress-bar=no --output-format=min-text
+      run: pixi run pyrefly check --output-format=full-text-with-github
 
     - name: Test Release Decisions
       run: pixi run pytest

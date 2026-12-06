@@ -8,7 +8,7 @@ fmt: _oxfmt (_ruff "format") _just-fmt
 check: (_oxfmt "--check") (_ruff "format" "--check") (_just-fmt "--check") lint typecheck test
 
 # Lint Python.
-lint: (_ruff "check")
+lint: (_ruff "check" "--output-format=concise")
 
 # Type-check Python.
 typecheck:
@@ -24,7 +24,7 @@ _oxfmt *args:
     bunx oxfmt@latest {{ args }}
 
 _ruff *args:
-    pixi run ruff {{ args }}
+    pixi run ruff --quiet {{ args }}
 
 _just-fmt *args:
     just --fmt {{ args }}
