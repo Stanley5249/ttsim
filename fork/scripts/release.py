@@ -3,14 +3,12 @@
 
 A release is the upstream tag commit with its unit-tick patch from fork/patches applied
 on top. The patch steps each Tensix tile and eth core once per clock, so the wall clock
-never repeats on one core. The -conda.N suffix matches the tt-metal fork; releases
-before it used -steps.N, and plan still reads those tags so an old version is never
-released twice. New numbers count only -conda.N tags. The candidate commit depends on
-the upstream commit and the patch (fixed committer, committer date taken from the
-patch), so every job rebuilds the same SHA instead of passing commits between jobs. Fork
-tags and their release records are the only state: a published tag whose tree equals the
-candidate's is that release, and an unpublished tag at the candidate commit is resumed.
-Regenerate a patch from a commit with
+never repeats on one core. The -conda.N suffix matches the tt-metal fork. The candidate
+commit depends on the upstream commit and the patch (fixed committer, committer date
+taken from the patch), so every job rebuilds the same SHA instead of passing commits
+between jobs. Fork tags and their release records are the only state: a published tag
+whose tree equals the candidate's is that release, and an unpublished tag at the
+candidate commit is resumed. Regenerate a patch from a commit with
 
     git format-patch --no-signature --stdout -1 <commit> | sed 's/[ ]*$//' > <patch>
 
@@ -46,10 +44,7 @@ COMMITTER = {
 REQUIRED_LIBS = ["libttsim_wh.so", "libttsim_bh.so"]
 LEGACY_SUMS = "SHA256SUMS"
 VERSION = re.compile(r"v\d+\.\d+\.\d+")
-SUFFIX = "conda"
-# Fork tags before the -conda.N suffix used -steps.N
-SUFFIXES = (SUFFIX, "steps")
-FORK_VERSION = re.compile(r"v\d+\.\d+\.\d+-(?:conda|steps)\.\d+")
+FORK_VERSION = re.compile(r"v\d+\.\d+\.\d+-conda\.\d+")
 NETWORK_ATTEMPTS = 3
 
 
@@ -260,26 +255,23 @@ def plan(args: argparse.Namespace) -> None:
     upstream_sha = resolve_upstream(tag)
     candidate = make_candidate(tag, upstream_sha)
     tree = git("rev-parse", f"{candidate}^{{tree}}")
-    patterns = [f"refs/tags/{tag}-{suffix}.*" for suffix in SUFFIXES]
+    pattern = f"refs/tags/{tag}-conda.*"
     run(
         "git",
         "fetch",
         "--no-tags",
         f"https://github.com/{repo}",
-        *(f"+{pattern}:{pattern}" for pattern in patterns),
+        f"+{pattern}:{pattern}",
         attempts=NETWORK_ATTEMPTS,
     )
-    tags = sorted(
-        (m[1], int(m[2]))
-        for t in git(
-            "tag", "--list", *(f"{tag}-{suffix}.*" for suffix in SUFFIXES)
-        ).split()
-        if (m := re.fullmatch(rf"{re.escape(tag)}-({'|'.join(SUFFIXES)})\.(\d+)", t))
+    numbers = sorted(
+        int(m[1])
+        for t in git("tag", "--list", f"{tag}-conda.*").split()
+        if (m := re.fullmatch(rf"{re.escape(tag)}-conda\.(\d+)", t))
     )
-    numbers = [n for suffix, n in tags if suffix == SUFFIX]
-    release_tag = f"{tag}-{SUFFIX}.{numbers[-1] + 1 if numbers else 1}"
-    for suffix, n in tags:
-        fork_tag = f"{tag}-{suffix}.{n}"
+    release_tag = f"{tag}-conda.{numbers[-1] + 1 if numbers else 1}"
+    for n in numbers:
+        fork_tag = f"{tag}-conda.{n}"
         # Every fork tag is one patch commit on its upstream base. Refuse a moved
         # upstream tag.
         if git("rev-parse", f"{fork_tag}^") != upstream_sha:

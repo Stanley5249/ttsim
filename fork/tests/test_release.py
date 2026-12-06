@@ -111,15 +111,15 @@ def test_moved_upstream_tag_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None
             False,
             "tree",
             "candidate",
-            "v1.15.1-steps.1",
+            "v1.15.1-conda.1",
             id="tagged-unpublished-candidate-resumes",
         ),
         pytest.param(
             True,
             "old-tree",
             "old",
-            "v1.15.1-conda.1",
-            id="steps-tag-starts-conda-numbering",
+            "v1.15.1-conda.2",
+            id="changed-tree-takes-the-next-suffix",
         ),
     ],
 )
@@ -139,14 +139,14 @@ def test_plan_matches_tags_by_tree(  # noqa: PLR0913  # pytest parameters
 
     def git(*args: str) -> str:
         if args[0] == "tag":
-            return "v1.15.1-steps.1"
+            return "v1.15.1-conda.1"
         ref = args[1]
         if ref == "candidate^{tree}":
             return "tree"
         return {
-            "v1.15.1-steps.1^": "upstream",
-            "v1.15.1-steps.1^{tree}": tree,
-            "v1.15.1-steps.1^{commit}": commit,
+            "v1.15.1-conda.1^": "upstream",
+            "v1.15.1-conda.1^{tree}": tree,
+            "v1.15.1-conda.1^{commit}": commit,
         }[ref]
 
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
