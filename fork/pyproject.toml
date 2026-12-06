@@ -1,23 +1,24 @@
 [project]
 name = "ttsim-release"
-version = "0.0.0"
+version = "0.1.0"
 description = "Fork release tooling for tenstorrent/ttsim"
 requires-python = ">=3.10"
 dependencies = []
+
+[dependency-groups]
+dev = ["pyrefly>=1.5.2,<2", "pytest>=9.2.0,<10", "ruff>=0.17.6,<0.18"]
 
 [tool.pixi.workspace]
 channels = ["conda-forge"]
 platforms = [{ platform = "linux-64", glibc = "2.34" }]
 
-[tool.pixi.dependencies]
 # The release build toolchain; the glibc 2.34 sysroot matches __glibc in conda/recipe.yaml
+[tool.pixi.dependencies]
 gxx = "13.*"
 sysroot_linux-64 = "2.34.*"
-# Checks
-pyrefly = "*"
-pytest = "*"
-python = ">=3.10"
-ruff = "*"
+
+[tool.pixi.environments]
+default = ["dev"]
 
 [tool.pixi.tasks.build]
 cwd = "../candidate"
@@ -37,9 +38,9 @@ select = ["ALL"]
 ignore = [
   "COM812", # conflicts with the formatter
   "CPY001", # fork tooling carries no per-file notice
-  "S603",   # these scripts exist to run git and gh
-  "S607",   # git and gh come from PATH on the runner
-  "T201",   # plan prints GitHub step outputs to stdout
+  "S603", # these scripts exist to run git and gh
+  "S607", # git and gh come from PATH on the runner
+  "T201", # plan prints GitHub step outputs to stdout
 ]
 
 [tool.ruff.lint.per-file-ignores]
