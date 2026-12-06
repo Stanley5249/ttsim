@@ -1,0 +1,37 @@
+set default-list
+
+# Fork-owned files for oxfmt; upstream files keep upstream's formatting
+oxfmt-paths := "fork .github/workflows/release.yml"
+
+# Format Python, TOML, YAML, Markdown, and the justfile.
+fmt: _fmt-oxfmt
+    pixi run ruff format
+    just --fmt
+
+# Check formatting, lint, types, and tests without changing files.
+[parallel]
+check: _check-format lint typecheck test
+
+# Lint Python.
+lint:
+    pixi run ruff check
+
+# Type-check Python.
+typecheck:
+    pixi run pyrefly check
+
+# Test release decisions.
+test:
+    pixi run pytest --quiet
+
+[working-directory("..")]
+_fmt-oxfmt:
+    bunx oxfmt@latest {{ oxfmt-paths }}
+
+_check-format: _check-oxfmt
+    pixi run ruff format --check
+    just --fmt --check
+
+[working-directory("..")]
+_check-oxfmt:
+    bunx oxfmt@latest --check {{ oxfmt-paths }}

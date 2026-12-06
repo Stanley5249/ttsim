@@ -11,9 +11,10 @@ and their provenance. The [upstream guide](../README.md) covers simulator usage.
 
 - [Pixi](https://pixi.prefix.dev/latest/installation/) for the build toolchain and the dev tools.
 - [gh](https://cli.github.com/), authenticated for GitHub reads, to plan and publish.
+- [just](https://just.systems/) and [Bun](https://bun.sh/) for the shared checks; Bun runs oxfmt.
 - [rattler-build](https://rattler-build.prefix.dev/), only to package locally.
 
-Install the global tools with `pixi global install gh rattler-build`. Run the dev tools in `fork/` with `pixi run`, such as `pixi run pytest`.
+Install the global tools with `pixi global install gh just bun rattler-build`. Run the dev tools in `fork/` with `pixi run`, such as `pixi run pytest`.
 
 ## Patch maintenance
 
@@ -34,7 +35,7 @@ rebuilt; its published releases stay.
 
 ## Build and test
 
-From `fork/`, run `pixi run pytest` to check release decisions. The
+Run `just fork/check` from the repository root, or `just check` in `fork/`, to check formatting, lint, types, and release decisions; `just fork/fmt` formats only fork-owned files. The
 [Build workflow](../.github/workflows/build.yml) builds the latest upstream
 candidate by default and checks the wall clock on Wormhole and Blackhole.
 
