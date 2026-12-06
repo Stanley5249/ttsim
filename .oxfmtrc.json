@@ -1,0 +1,15 @@
+{
+  "$schema": "https://cdn.jsdelivr.net/npm/oxfmt/configuration_schema.json",
+  "ignorePatterns": [
+    "/*",
+    "!/.oxfmtrc.json",
+    "!/fork/",
+    "/fork/pixi.lock",
+    "!/.github/",
+    "/.github/*",
+    "!/.github/workflows/",
+    "/.github/workflows/*",
+    "!/.github/workflows/release.yml"
+  ],
+  "proseWrap": "never"
+}

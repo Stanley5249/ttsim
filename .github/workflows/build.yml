@@ -46,7 +46,7 @@ jobs:
 
     - name: Check oxfmt Format
       working-directory: .
-      run: npx --yes oxfmt@latest --check fork .github/workflows/release.yml
+      run: npx --yes oxfmt@latest --check
 
     - name: Lint
       run: pixi run ruff check

@@ -24,7 +24,7 @@ For a new upstream tag, try the latest patch. If it conflicts, port it with `git
 
 ## Build and test
 
-Run `just fork/check` from the repository root, or `just check` in `fork/`, to check formatting, lint, types, and release decisions; `just fork/fmt` formats only fork-owned files. The [Build workflow](../.github/workflows/build.yml) builds the latest upstream candidate by default and checks the wall clock on Wormhole and Blackhole.
+Run `just fork/check` from the repository root, or `just check` in `fork/`, to check formatting, lint, types, and release decisions; `just fork/fmt` formats only fork-owned files, which the root `.oxfmtrc.json` lists. The [Build workflow](../.github/workflows/build.yml) builds the latest upstream candidate by default and checks the wall clock on Wormhole and Blackhole.
 
 To build locally, run these from the repository root. Replace the tag to test a different supported version.
 
