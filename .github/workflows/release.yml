@@ -7,7 +7,7 @@ name: Release
 
 on:
   schedule:
-    - cron: '17 22 * * *' # 06:17 in Taiwan
+    - cron: "17 22 * * *" # 06:17 in Taiwan
   workflow_dispatch:
     inputs:
       tag:
@@ -37,17 +37,17 @@ jobs:
       candidate: ${{ steps.plan.outputs.candidate }}
       release_tag: ${{ steps.plan.outputs.release_tag }}
     steps:
-    - uses: actions/checkout@v7
-      with:
-        persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-    - name: Plan Release
-      id: plan
-      env:
-        GH_TOKEN: ${{ github.token }}
-        TAG: ${{ inputs.tag }}
-      run: |
-        fork/scripts/release.py plan "$TAG" >> "$GITHUB_OUTPUT"
+      - name: Plan Release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          fork/scripts/release.py plan "$TAG" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
@@ -68,33 +68,33 @@ jobs:
     permissions:
       contents: read
     steps:
-    - uses: actions/checkout@v7
-      with:
-        persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-    - uses: actions/download-artifact@v8
-      with:
-        name: libs
-        path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: libs
+          path: dist
 
-    - uses: prefix-dev/setup-pixi@v0.11.3
-      with:
-        run-install: false
-        global-environments: rattler-build
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          run-install: false
+          global-environments: rattler-build
 
-    - name: Build Conda Package
-      env:
-        RELEASE_TAG: ${{ needs.plan.outputs.release_tag || format('{0}-conda.0', needs.plan.outputs.upstream_tag) }}
-        TTSIM_DIST: ${{ github.workspace }}/dist
-      run: |
-        rattler-build build --recipe fork/conda/recipe.yaml --output-dir conda
-        sha256sum conda/linux-64/*.conda
+      - name: Build Conda Package
+        env:
+          RELEASE_TAG: ${{ needs.plan.outputs.release_tag || format('{0}-conda.0', needs.plan.outputs.upstream_tag) }}
+          TTSIM_DIST: ${{ github.workspace }}/dist
+        run: |
+          rattler-build build --recipe fork/conda/recipe.yaml --output-dir conda
+          sha256sum conda/linux-64/*.conda
 
-    - uses: actions/upload-artifact@v7
-      with:
-        name: conda
-        path: conda/linux-64/*.conda
-        if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: conda
+          path: conda/linux-64/*.conda
+          if-no-files-found: error
 
   publish:
     if: ${{ !inputs.validate_only }}
@@ -104,45 +104,45 @@ jobs:
     permissions:
       contents: read
     steps:
-    # GITHUB_TOKEN cannot push a tag whose workflow files differ from the default branch, which every candidate's do,
-    # so the job tags and publishes as the release App with a token that expires with the job
-    - uses: actions/create-github-app-token@v3
-      id: app-token
-      with:
-        app-id: ${{ vars.RELEASE_APP_ID }}
-        private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-        permission-contents: write
-        permission-workflows: write
+      # GITHUB_TOKEN cannot push a tag whose workflow files differ from the default branch, which every candidate's do,
+      # so the job tags and publishes as the release App with a token that expires with the job
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
 
-    - uses: actions/checkout@v7
-      with:
-        token: ${{ steps.app-token.outputs.token }}
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ steps.app-token.outputs.token }}
 
-    # The package joins the libraries in dist so the publisher can verify all uploaded assets before going public.
-    - uses: actions/download-artifact@v8
-      with:
-        pattern: '{libs,conda}'
-        path: dist
-        merge-multiple: true
+      # The package joins the libraries in dist so the publisher can verify all uploaded assets before going public.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "{libs,conda}"
+          path: dist
+          merge-multiple: true
 
-    - name: Publish Release
-      env:
-        GH_TOKEN: ${{ steps.app-token.outputs.token }}
-        RELEASE_TAG: ${{ needs.plan.outputs.release_tag }}
-        UPSTREAM_TAG: ${{ needs.plan.outputs.upstream_tag }}
-        UPSTREAM_SHA: ${{ needs.plan.outputs.upstream_sha }}
-        CANDIDATE: ${{ needs.plan.outputs.candidate }}
-      run: |
-        fork/scripts/release.py publish "$RELEASE_TAG" "$UPSTREAM_TAG" "$UPSTREAM_SHA" "$CANDIDATE" dist
+      - name: Publish Release
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          RELEASE_TAG: ${{ needs.plan.outputs.release_tag }}
+          UPSTREAM_TAG: ${{ needs.plan.outputs.upstream_tag }}
+          UPSTREAM_SHA: ${{ needs.plan.outputs.upstream_sha }}
+          CANDIDATE: ${{ needs.plan.outputs.candidate }}
+        run: |
+          fork/scripts/release.py publish "$RELEASE_TAG" "$UPSTREAM_TAG" "$UPSTREAM_SHA" "$CANDIDATE" dist
 
-    - name: Summarize Conda Package
-      env:
-        GH_TOKEN: ${{ github.token }}
-        RELEASE_TAG: ${{ needs.plan.outputs.release_tag }}
-      run: |
-        name=$(basename dist/ttsim-*.conda)
-        pin=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" | jq -er --arg name "$name" \
-          '.assets[] | select(.name == $name and .digest != null) | "\(.browser_download_url) \(.digest)"')
-        read -r url digest <<< "$pin"
-        printf '### Conda package\n\n```toml\nttsim = { url = "%s", sha256 = "%s" }\n```\n' \
-          "$url" "${digest#sha256:}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Summarize Conda Package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.plan.outputs.release_tag }}
+        run: |
+          name=$(basename dist/ttsim-*.conda)
+          pin=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" | jq -er --arg name "$name" \
+            '.assets[] | select(.name == $name and .digest != null) | "\(.browser_download_url) \(.digest)"')
+          read -r url digest <<< "$pin"
+          printf '### Conda package\n\n```toml\nttsim = { url = "%s", sha256 = "%s" }\n```\n' \
+            "$url" "${digest#sha256:}" >> "$GITHUB_STEP_SUMMARY"

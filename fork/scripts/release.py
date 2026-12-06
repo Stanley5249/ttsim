@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """Release an upstream tenstorrent/ttsim vX.Y.Z as the fork release vX.Y.Z-conda.N.
 
-A release is the upstream tag commit with its unit-tick patch from fork/patches applied on top. The patch steps each
-Tensix tile and eth core once per clock, so the wall clock never repeats on one core. The -conda.N suffix matches the
-tt-metal fork; releases before it used -steps.N, and plan still reads those tags so an old version is never released
-twice. New numbers count only -conda.N tags. The candidate commit depends on the
-upstream commit and the patch (fixed committer, committer date taken from the patch), so every job rebuilds the same SHA
-instead of passing commits between jobs. Fork tags and their release records are the only state: a published tag
-whose tree equals the candidate's is that release, and an unpublished tag at the candidate commit is resumed.
+A release is the upstream tag commit with its unit-tick patch from fork/patches applied
+on top. The patch steps each Tensix tile and eth core once per clock, so the wall clock
+never repeats on one core. The -conda.N suffix matches the tt-metal fork; releases
+before it used -steps.N, and plan still reads those tags so an old version is never
+released twice. New numbers count only -conda.N tags. The candidate commit depends on
+the upstream commit and the patch (fixed committer, committer date taken from the
+patch), so every job rebuilds the same SHA instead of passing commits between jobs. Fork
+tags and their release records are the only state: a published tag whose tree equals the
+candidate's is that release, and an unpublished tag at the candidate commit is resumed.
 Regenerate a patch from a commit with
 
-    git format-patch --no-signature --stdout -1 <commit> | sed 's/[ ]*$//' > <patch-path>
+    git format-patch --no-signature --stdout -1 <commit> | sed 's/[ ]*$//' > <patch>
 
-Stripping trailing spaces keeps the file within scripts/check_style.py; git apply reads an empty line as an empty
-context line.
+Stripping trailing spaces keeps the file within scripts/check_style.py; git apply reads
+an empty line as an empty context line.
 """
 
 import argparse
@@ -81,13 +83,25 @@ def log(msg: str) -> None:
 
 
 def run(
-    *cmd: str, cwd: str = ".", env: dict[str, str] | None = None, attempts: int = 1, check: bool = True
+    *cmd: str,
+    cwd: str = ".",
+    env: dict[str, str] | None = None,
+    attempts: int = 1,
+    check: bool = True,
 ) -> subprocess.CompletedProcess[str]:
-    """Run cmd, retrying network commands so a transient failure does not fail the run."""
+    """Run cmd and return its result.
+
+    Network commands retry, so a transient failure does not fail the run.
+    """
     attempt = 1
     while True:
         result = subprocess.run(
-            cmd, cwd=cwd, env={**os.environ, **(env or {})}, capture_output=True, text=True, check=False
+            cmd,
+            cwd=cwd,
+            env={**os.environ, **(env or {})},
+            capture_output=True,
+            text=True,
+            check=False,
         )
         if result.returncode == 0 or attempt >= attempts:
             break
@@ -112,7 +126,11 @@ def gh_api(path: str, *args: str) -> Release:
 def list_releases(repo: str) -> list[Release]:
     """List all releases of repo, drafts included when the token may see them."""
     path = f"repos/{repo}/releases?per_page=100"
-    pages = json.loads(run("gh", "api", path, "--paginate", "--slurp", attempts=NETWORK_ATTEMPTS).stdout)
+    pages = json.loads(
+        run(
+            "gh", "api", path, "--paginate", "--slurp", attempts=NETWORK_ATTEMPTS
+        ).stdout
+    )
     return [r for page in pages for r in page]
 
 
@@ -122,7 +140,10 @@ def version(tag: str) -> tuple[int, ...]:
 
 
 def select_tag(tag: str) -> str:
-    """Return the highest published, non-prerelease upstream vX.Y.Z release, or tag after checking it is one."""
+    """Return tag, or the highest upstream vX.Y.Z release when tag is empty.
+
+    Only published, non-prerelease releases count, and a given tag must be one.
+    """
     tags = [
         r["tag_name"]
         for r in list_releases(UPSTREAM_REPO)
@@ -140,7 +161,12 @@ def select_tag(tag: str) -> str:
 def resolve_upstream(tag: str) -> str:
     """Return the commit that the upstream tag points to."""
     refs = run(
-        "git", "ls-remote", UPSTREAM_URL, f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}", attempts=NETWORK_ATTEMPTS
+        "git",
+        "ls-remote",
+        UPSTREAM_URL,
+        f"refs/tags/{tag}",
+        f"refs/tags/{tag}^{{}}",
+        attempts=NETWORK_ATTEMPTS,
     ).stdout
     shas = {ref: sha for sha, ref in (line.split("\t") for line in refs.splitlines())}
     sha = shas.get(f"refs/tags/{tag}^{{}}") or shas.get(f"refs/tags/{tag}")
@@ -157,24 +183,66 @@ def patch_for_tag(tag: str) -> Path:
 
 
 def make_candidate(tag: str, upstream_sha: str) -> str:
-    """Check out upstream_sha in a worktree and apply the patch, failing on anything but a clean apply."""
+    """Check out upstream_sha in a worktree and apply the patch.
+
+    Anything but a clean apply fails.
+    """
     patch = patch_for_tag(tag)
-    run("git", "fetch", "--no-tags", UPSTREAM_URL, upstream_sha, attempts=NETWORK_ATTEMPTS)
+    run(
+        "git",
+        "fetch",
+        "--no-tags",
+        UPSTREAM_URL,
+        upstream_sha,
+        attempts=NETWORK_ATTEMPTS,
+    )
     git("worktree", "add", "--detach", CANDIDATE_DIR, upstream_sha)
     applied = run(
-        "git", "am", "--committer-date-is-author-date", str(patch), cwd=CANDIDATE_DIR, env=COMMITTER, check=False
+        "git",
+        "am",
+        "--committer-date-is-author-date",
+        str(patch),
+        cwd=CANDIDATE_DIR,
+        env=COMMITTER,
+        check=False,
     )
     if applied.returncode != 0:
         git("am", "--abort", cwd=CANDIDATE_DIR)
-        if run("git", "apply", "--check", "--reverse", str(patch), cwd=CANDIDATE_DIR, check=False).returncode == 0:
-            die(f"upstream {tag} ({upstream_sha}) already contains the patch; retire or rewrite {patch}")
-        die(f"{patch} does not apply to upstream {tag} ({upstream_sha}):\n{applied.stdout}{applied.stderr}")
+        if (
+            run(
+                "git",
+                "apply",
+                "--check",
+                "--reverse",
+                str(patch),
+                cwd=CANDIDATE_DIR,
+                check=False,
+            ).returncode
+            == 0
+        ):
+            die(
+                f"upstream {tag} ({upstream_sha}) already contains the patch; "
+                f"retire or rewrite {patch}"
+            )
+        die(
+            f"{patch} does not apply to upstream {tag} ({upstream_sha}):\n"
+            f"{applied.stdout}{applied.stderr}"
+        )
     return git("rev-parse", "HEAD", cwd=CANDIDATE_DIR)
 
 
 def is_published(repo: str, tag: str) -> bool:
-    """Return whether tag is a public release; tokens with enough access may see drafts here too."""
-    result = run("gh", "api", f"repos/{repo}/releases/tags/{tag}", attempts=NETWORK_ATTEMPTS, check=False)
+    """Return whether tag is a public release.
+
+    Tokens with enough access may see drafts here too.
+    """
+    result = run(
+        "gh",
+        "api",
+        f"repos/{repo}/releases/tags/{tag}",
+        attempts=NETWORK_ATTEMPTS,
+        check=False,
+    )
     if result.returncode == 0:
         return not json.loads(result.stdout)["draft"]
     if "HTTP 404" in result.stderr:
@@ -183,7 +251,10 @@ def is_published(repo: str, tag: str) -> bool:
 
 
 def plan(args: argparse.Namespace) -> None:
-    """Print the plan as GitHub step outputs; release_tag is empty when the candidate is already released."""
+    """Print the plan as GitHub step outputs.
+
+    release_tag is empty when the candidate is already released.
+    """
     repo = os.environ["GITHUB_REPOSITORY"]
     tag = select_tag(args.tag)
     upstream_sha = resolve_upstream(tag)
@@ -200,14 +271,17 @@ def plan(args: argparse.Namespace) -> None:
     )
     tags = sorted(
         (m[1], int(m[2]))
-        for t in git("tag", "--list", *(f"{tag}-{suffix}.*" for suffix in SUFFIXES)).split()
+        for t in git(
+            "tag", "--list", *(f"{tag}-{suffix}.*" for suffix in SUFFIXES)
+        ).split()
         if (m := re.fullmatch(rf"{re.escape(tag)}-({'|'.join(SUFFIXES)})\.(\d+)", t))
     )
     numbers = [n for suffix, n in tags if suffix == SUFFIX]
     release_tag = f"{tag}-{SUFFIX}.{numbers[-1] + 1 if numbers else 1}"
     for suffix, n in tags:
         fork_tag = f"{tag}-{suffix}.{n}"
-        # Every fork tag is one patch commit on its upstream base. Refuse a moved upstream tag.
+        # Every fork tag is one patch commit on its upstream base. Refuse a moved
+        # upstream tag.
         if git("rev-parse", f"{fork_tag}^") != upstream_sha:
             die(f"upstream {tag} no longer matches the base of {fork_tag}")
         if git("rev-parse", f"{fork_tag}^{{tree}}") != tree:
@@ -219,9 +293,15 @@ def plan(args: argparse.Namespace) -> None:
             log(f"{fork_tag} was tagged but not published; resuming it")
             release_tag = fork_tag
         else:
-            die(f"{fork_tag} holds the candidate source at another commit than {candidate} and is not published")
+            die(
+                f"{fork_tag} holds the candidate source at another commit than "
+                f"{candidate} and is not published"
+            )
         break
-    log(f"upstream {tag} ({upstream_sha}), candidate {candidate}, release {release_tag or 'none'}")
+    log(
+        f"upstream {tag} ({upstream_sha}), candidate {candidate}, "
+        f"release {release_tag or 'none'}"
+    )
     print(f"upstream_tag={tag}")
     print(f"upstream_sha={upstream_sha}")
     print(f"candidate={candidate}")
@@ -247,21 +327,33 @@ def verify_assets(release: Release, files: list[Path]) -> None:
         for a in release["assets"]
         if release["draft"] or a["name"] != LEGACY_SUMS
     }
-    expected = {path.name: (path.stat().st_size, f"sha256:{sha256(path)}") for path in files}
+    expected = {
+        path.name: (path.stat().st_size, f"sha256:{sha256(path)}") for path in files
+    }
     if uploaded != expected:
-        die(f"release {release['tag_name']} assets {uploaded} differ from the built {expected}")
+        die(
+            f"release {release['tag_name']} assets {uploaded} "
+            f"differ from the built {expected}"
+        )
 
 
 def release_files(dist: Path) -> list[Path]:
-    """Check the required libraries and Conda package, and return the files to upload."""
+    """Check the required libraries and Conda package, and return the files."""
     files = sorted(path for path in dist.iterdir() if path.name != LEGACY_SUMS)
     for name in REQUIRED_LIBS:
         path = dist / name
         if not path.is_file() or path.stat().st_size == 0:
             die(f"{name} is missing or empty")
     packages = [path for path in files if path.suffix == ".conda"]
-    if len(packages) != 1 or not packages[0].is_file() or packages[0].stat().st_size == 0:
-        die(f"expected one non-empty conda package in {dist}, found {[p.name for p in packages]}")
+    if (
+        len(packages) != 1
+        or not packages[0].is_file()
+        or packages[0].stat().st_size == 0
+    ):
+        die(
+            f"expected one non-empty conda package in {dist}, "
+            f"found {[p.name for p in packages]}"
+        )
     return files
 
 
@@ -271,22 +363,40 @@ def release_notes(args: argparse.Namespace, repo: str, control: str) -> str:
     project = f"{server}/{repo}"
     patch = patch_for_tag(args.upstream_tag)
     patch_path = patch.relative_to(Path(__file__).resolve().parents[2]).as_posix()
-    run_id = os.environ.get("GITHUB_RUN_ID") if os.environ.get("GITHUB_ACTIONS") == "true" else None
-    build = f"Built in [GitHub Actions]({project}/actions/runs/{run_id})" if run_id else "Built locally"
+    run_id = (
+        os.environ.get("GITHUB_RUN_ID")
+        if os.environ.get("GITHUB_ACTIONS") == "true"
+        else None
+    )
+    build = (
+        f"Built in [GitHub Actions]({project}/actions/runs/{run_id})"
+        if run_id
+        else "Built locally"
+    )
     return (
-        f"{build} from ttsim {args.upstream_tag} ({UPSTREAM_REPO}@{args.upstream_sha[:7]}) "
+        f"{build} from ttsim {args.upstream_tag} "
+        f"({UPSTREAM_REPO}@{args.upstream_sha[:7]}) "
         f"with the [unit-tick patch]({project}/blob/{control}/{patch_path}).\n"
     )
 
 
 def publish(args: argparse.Namespace) -> None:
-    """Tag the candidate and publish the built libraries, resuming a draft left by an interrupted run."""
+    """Tag the candidate and publish the built libraries.
+
+    A draft left by an interrupted run is resumed.
+    """
     repo = os.environ["GITHUB_REPOSITORY"]
     files = release_files(Path(args.dist))
 
     candidate(args)
     # Without --force, the push fails rather than moves a tag that points elsewhere
-    run("git", "push", "origin", f"{args.candidate}:refs/tags/{args.release_tag}", attempts=NETWORK_ATTEMPTS)
+    run(
+        "git",
+        "push",
+        "origin",
+        f"{args.candidate}:refs/tags/{args.release_tag}",
+        attempts=NETWORK_ATTEMPTS,
+    )
 
     releases = list_releases(repo)
     release = next((r for r in releases if r["tag_name"] == args.release_tag), None)
@@ -296,12 +406,38 @@ def publish(args: argparse.Namespace) -> None:
         return
     notes = release_notes(args, repo, git("rev-parse", "HEAD"))
     paths = [str(path) for path in files]
-    # A draft left by an interrupted run is not public yet, so its assets and notes may be replaced
+    # A draft left by an interrupted run is not public yet, so its assets and notes may
+    # be replaced
     if release:
         if any(asset["name"] == LEGACY_SUMS for asset in release["assets"]):
-            run("gh", "release", "delete-asset", args.release_tag, LEGACY_SUMS, "--repo", repo, "--yes")
-        run("gh", "release", "upload", args.release_tag, *paths, "--repo", repo, "--clobber", attempts=NETWORK_ATTEMPTS)
-        gh_api(f"repos/{repo}/releases/{release['id']}", "-X", "PATCH", "-f", f"body={notes}")
+            run(
+                "gh",
+                "release",
+                "delete-asset",
+                args.release_tag,
+                LEGACY_SUMS,
+                "--repo",
+                repo,
+                "--yes",
+            )
+        run(
+            "gh",
+            "release",
+            "upload",
+            args.release_tag,
+            *paths,
+            "--repo",
+            repo,
+            "--clobber",
+            attempts=NETWORK_ATTEMPTS,
+        )
+        gh_api(
+            f"repos/{repo}/releases/{release['id']}",
+            "-X",
+            "PATCH",
+            "-f",
+            f"body={notes}",
+        )
     else:
         with tempfile.TemporaryDirectory() as directory:
             notes_path = Path(directory) / "notes.md"
@@ -321,14 +457,20 @@ def publish(args: argparse.Namespace) -> None:
                 "--notes-file",
                 str(notes_path),
             )
-        release = next(r for r in list_releases(repo) if r["tag_name"] == args.release_tag)
+        release = next(
+            r for r in list_releases(repo) if r["tag_name"] == args.release_tag
+        )
 
     release = gh_api(f"repos/{repo}/releases/{release['id']}")
     verify_assets(release, files)
 
     # A backfilled older version must not take the latest label from a newer one
     newest = max(
-        (r["tag_name"] for r in releases if not r["draft"] and FORK_VERSION.fullmatch(r["tag_name"])),
+        (
+            r["tag_name"]
+            for r in releases
+            if not r["draft"] and FORK_VERSION.fullmatch(r["tag_name"])
+        ),
         key=version,
         default=None,
     )
@@ -347,16 +489,30 @@ def publish(args: argparse.Namespace) -> None:
 
 def main() -> None:
     """Parse the command line and run the selected command."""
-    parser = argparse.ArgumentParser(description="Plan, rebuild, and publish fork releases of upstream ttsim tags.")
+    parser = argparse.ArgumentParser(
+        description="Plan, rebuild, and publish fork releases of upstream ttsim tags."
+    )
     commands = parser.add_subparsers(required=True)
-    p = commands.add_parser("plan", help="pick the upstream tag and the release to make, as GitHub step outputs")
-    p.add_argument("tag", nargs="?", default="", help="upstream vX.Y.Z tag; defaults to the highest release")
+    p = commands.add_parser(
+        "plan",
+        help="pick the upstream tag and the release to make, as GitHub step outputs",
+    )
+    p.add_argument(
+        "tag",
+        nargs="?",
+        default="",
+        help="upstream vX.Y.Z tag; defaults to the highest release",
+    )
     p.set_defaults(func=plan)
-    p = commands.add_parser("candidate", help=f"rebuild the planned candidate in ./{CANDIDATE_DIR}")
+    p = commands.add_parser(
+        "candidate", help=f"rebuild the planned candidate in ./{CANDIDATE_DIR}"
+    )
     for name in ("upstream_tag", "upstream_sha", "candidate"):
         p.add_argument(name)
     p.set_defaults(func=candidate)
-    p = commands.add_parser("publish", help="tag the candidate and publish the built libraries in dist")
+    p = commands.add_parser(
+        "publish", help="tag the candidate and publish the built libraries in dist"
+    )
     for name in ("release_tag", "upstream_tag", "upstream_sha", "candidate", "dist"):
         p.add_argument(name)
     p.set_defaults(func=publish)

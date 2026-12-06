@@ -14,24 +14,40 @@ TAG = "v1.17.1-conda.1"
 
 def release(tag: str, *, draft: bool = False, prerelease: bool = False) -> ci.Release:
     """Return a release record with no assets."""
-    return {"id": 1, "tag_name": tag, "draft": draft, "prerelease": prerelease, "assets": []}
+    return {
+        "id": 1,
+        "tag_name": tag,
+        "draft": draft,
+        "prerelease": prerelease,
+        "assets": [],
+    }
 
 
 @pytest.mark.parametrize("draft", [False, True])
-def test_draft_is_not_published(monkeypatch: pytest.MonkeyPatch, *, draft: bool) -> None:
+def test_draft_is_not_published(
+    monkeypatch: pytest.MonkeyPatch, *, draft: bool
+) -> None:
     """Only a public release counts as published."""
-    monkeypatch.setattr(ci, "run", Mock(return_value=Mock(returncode=0, stdout=json.dumps({"draft": draft}))))
+    monkeypatch.setattr(
+        ci,
+        "run",
+        Mock(return_value=Mock(returncode=0, stdout=json.dumps({"draft": draft}))),
+    )
     assert ci.is_published("owner/repo", TAG) is not draft
 
 
 def test_api_failure_is_not_a_missing_release(monkeypatch: pytest.MonkeyPatch) -> None:
     """A server error must fail instead of reading as a missing release."""
-    monkeypatch.setattr(ci, "run", Mock(return_value=Mock(returncode=1, stderr="HTTP 503")))
+    monkeypatch.setattr(
+        ci, "run", Mock(return_value=Mock(returncode=1, stderr="HTTP 503"))
+    )
     with pytest.raises(SystemExit):
         ci.is_published("owner/repo", TAG)
 
 
-def test_highest_version_ignores_draft_and_prerelease(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_highest_version_ignores_draft_and_prerelease(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Versions compare numerically, and drafts and prereleases are skipped."""
     releases = [
         release("v1.9.0"),
@@ -84,9 +100,27 @@ def test_moved_upstream_tag_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None
 @pytest.mark.parametrize(
     ("published", "tree", "commit", "expected"),
     [
-        pytest.param(True, "tree", "candidate", "", id="published-release-of-this-tree-needs-none"),
-        pytest.param(False, "tree", "candidate", "v1.15.1-steps.1", id="tagged-unpublished-candidate-resumes"),
-        pytest.param(True, "old-tree", "old", "v1.15.1-conda.1", id="steps-tag-starts-conda-numbering"),
+        pytest.param(
+            True,
+            "tree",
+            "candidate",
+            "",
+            id="published-release-of-this-tree-needs-none",
+        ),
+        pytest.param(
+            False,
+            "tree",
+            "candidate",
+            "v1.15.1-steps.1",
+            id="tagged-unpublished-candidate-resumes",
+        ),
+        pytest.param(
+            True,
+            "old-tree",
+            "old",
+            "v1.15.1-conda.1",
+            id="steps-tag-starts-conda-numbering",
+        ),
     ],
 )
 def test_plan_matches_tags_by_tree(  # noqa: PLR0913  # pytest parameters
@@ -98,7 +132,10 @@ def test_plan_matches_tags_by_tree(  # noqa: PLR0913  # pytest parameters
     commit: str,
     expected: str,
 ) -> None:
-    """A fork tag whose tree equals the candidate's is that release; another tree takes the next suffix."""
+    """A fork tag whose tree equals the candidate's is that release.
+
+    Another tree takes the next suffix.
+    """
 
     def git(*args: str) -> str:
         if args[0] == "tag":
@@ -106,7 +143,11 @@ def test_plan_matches_tags_by_tree(  # noqa: PLR0913  # pytest parameters
         ref = args[1]
         if ref == "candidate^{tree}":
             return "tree"
-        return {"v1.15.1-steps.1^": "upstream", "v1.15.1-steps.1^{tree}": tree, "v1.15.1-steps.1^{commit}": commit}[ref]
+        return {
+            "v1.15.1-steps.1^": "upstream",
+            "v1.15.1-steps.1^{tree}": tree,
+            "v1.15.1-steps.1^{commit}": commit,
+        }[ref]
 
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
     monkeypatch.setattr(ci, "select_tag", Mock(return_value="v1.15.1"))
@@ -122,9 +163,16 @@ def test_plan_matches_tags_by_tree(  # noqa: PLR0913  # pytest parameters
 @pytest.mark.parametrize(
     ("draft", "valid_assets", "newer_release"),
     [
-        pytest.param(True, True, True, id="resume-draft-without-taking-latest-from-newer-version"),
+        pytest.param(
+            True, True, True, id="resume-draft-without-taking-latest-from-newer-version"
+        ),
         pytest.param(True, False, False, id="bad-upload-never-publishes"),
-        pytest.param(False, False, False, id="public-release-with-changed-assets-fails-without-overwrite"),
+        pytest.param(
+            False,
+            False,
+            False,
+            id="public-release-with-changed-assets-fails-without-overwrite",
+        ),
     ],
 )
 def test_publish(
@@ -135,7 +183,7 @@ def test_publish(
     valid_assets: bool,
     newer_release: bool,
 ) -> None:
-    """Publishing resumes drafts, verifies uploads, and never touches a public release."""
+    """Publishing resumes drafts, verifies uploads, and leaves public releases alone."""
     for name in ci.REQUIRED_LIBS:
         (tmp_path / name).write_bytes(b"library")
     (tmp_path / "ttsim-1.17.0+conda.1-0.conda").write_bytes(b"package")
@@ -149,7 +197,11 @@ def test_publish(
         if args:
             return record
         record["assets"] = [
-            {"name": p.name, "size": p.stat().st_size, "digest": f"sha256:{ci.sha256(p)}"}
+            {
+                "name": p.name,
+                "size": p.stat().st_size,
+                "digest": f"sha256:{ci.sha256(p)}",
+            }
             for p in tmp_path.iterdir()
             if p.name != ci.LEGACY_SUMS
         ]
@@ -174,7 +226,11 @@ def test_publish(
     monkeypatch.setattr(ci, "list_releases", Mock(return_value=releases))
     monkeypatch.setattr(ci, "gh_api", call)
     args = argparse.Namespace(
-        dist=str(tmp_path), upstream_tag="v1.17.1", upstream_sha="upstream", candidate="candidate", release_tag=TAG
+        dist=str(tmp_path),
+        upstream_tag="v1.17.1",
+        upstream_sha="upstream",
+        candidate="candidate",
+        release_tag=TAG,
     )
 
     if valid_assets:
@@ -187,10 +243,22 @@ def test_publish(
     if draft and valid_assets:
         assert len(publish_calls) == 1
         assert f"make_latest={str(not newer_release).lower()}" in publish_calls[0].args
-        upload = next(c.args for c in run.call_args_list if c.args[:3] == ("gh", "release", "upload"))
+        upload = next(
+            c.args
+            for c in run.call_args_list
+            if c.args[:3] == ("gh", "release", "upload")
+        )
         assert str(tmp_path / ci.LEGACY_SUMS) not in upload
-        assert any(c.args[:5] == ("gh", "release", "delete-asset", TAG, ci.LEGACY_SUMS) for c in run.call_args_list)
-        notes = next(arg for c in call.call_args_list for arg in c.args if arg.startswith("body="))
+        assert any(
+            c.args[:5] == ("gh", "release", "delete-asset", TAG, ci.LEGACY_SUMS)
+            for c in run.call_args_list
+        )
+        notes = next(
+            arg
+            for c in call.call_args_list
+            for arg in c.args
+            if arg.startswith("body=")
+        )
         assert "/actions/runs/1" in notes
         assert "/fork/patches/v1.17.1/unit-tick.patch" in notes
         assert "tenstorrent/ttsim@upstrea" in notes
@@ -202,7 +270,12 @@ def test_local_notes(monkeypatch: pytest.MonkeyPatch) -> None:
     """Local notes keep provenance without linking a GitHub Actions run."""
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.delenv("GITHUB_SERVER_URL", raising=False)
-    args = argparse.Namespace(upstream_tag="v1.17.1", upstream_sha="upstream", candidate="candidate", release_tag=TAG)
+    args = argparse.Namespace(
+        upstream_tag="v1.17.1",
+        upstream_sha="upstream",
+        candidate="candidate",
+        release_tag=TAG,
+    )
     notes = ci.release_notes(args, "owner/repo", "123456789")
     assert notes.startswith("Built locally")
     assert "/blob/123456789/fork/patches/v1.17.1/unit-tick.patch" in notes
