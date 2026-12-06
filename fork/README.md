@@ -11,8 +11,7 @@ and their provenance. The [upstream guide](../README.md) covers simulator usage.
 
 | Upstream tags | Patch |
 | --- | --- |
-| `v1.15.1`, `v1.16.0` | [Shared patch](patches/unit-tick.patch) |
-| `v1.17.0` | [v1.17.0 patch](patches/v1.17.0/unit-tick.patch) |
+| `v1.16.0` | [v1.16.0 patch](patches/v1.16.0/unit-tick.patch) |
 | `v1.17.1` | [v1.17.1 patch](patches/v1.17.1/unit-tick.patch) |
 
 All patches give each Tensix tile and eth core one step per clock and cover the
@@ -22,7 +21,8 @@ and build commit.
 For a new upstream tag, try the latest patch. If it conflicts, port it with
 `git am -3` and regenerate the patch using the command in
 [release.py](scripts/release.py). Add the tag and patch path to `PATCHES` in
-the same script. Keep the patches referenced by older supported tags.
+the same script. Drop an older tag and its patch once no consumer needs it
+rebuilt; its published releases stay.
 
 ## Build and test
 

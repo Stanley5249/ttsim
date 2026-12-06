@@ -9,7 +9,7 @@ import pytest
 
 import release as ci
 
-TAG = "v1.17.0-conda.1"
+TAG = "v1.17.1-conda.1"
 
 
 def release(tag: str, *, draft: bool = False, prerelease: bool = False) -> ci.Release:
@@ -46,11 +46,10 @@ def test_highest_version_ignores_draft_and_prerelease(monkeypatch: pytest.Monkey
 @pytest.mark.parametrize(
     ("tag", "patch"),
     [
-        ("v1.15.1", "unit-tick.patch"),
-        ("v1.16.0", "unit-tick.patch"),
-        ("v1.17.0", "v1.17.0/unit-tick.patch"),
+        ("v1.16.0", "v1.16.0/unit-tick.patch"),
         ("v1.17.1", "v1.17.1/unit-tick.patch"),
-        ("v1.14.0", None),
+        ("v1.15.1", None),
+        ("v1.17.0", None),
     ],
 )
 def test_patch_for_tag(tag: str, patch: str | None) -> None:
@@ -73,7 +72,7 @@ def test_moved_upstream_tag_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None
         return "original-upstream"
 
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
-    monkeypatch.setattr(ci, "select_tag", Mock(return_value="v1.17.0"))
+    monkeypatch.setattr(ci, "select_tag", Mock(return_value="v1.17.1"))
     monkeypatch.setattr(ci, "resolve_upstream", Mock(return_value="moved-upstream"))
     monkeypatch.setattr(ci, "make_candidate", Mock(return_value="candidate"))
     monkeypatch.setattr(ci, "run", Mock())
@@ -175,7 +174,7 @@ def test_publish(
     monkeypatch.setattr(ci, "list_releases", Mock(return_value=releases))
     monkeypatch.setattr(ci, "gh_api", call)
     args = argparse.Namespace(
-        dist=str(tmp_path), upstream_tag="v1.17.0", upstream_sha="upstream", candidate="candidate", release_tag=TAG
+        dist=str(tmp_path), upstream_tag="v1.17.1", upstream_sha="upstream", candidate="candidate", release_tag=TAG
     )
 
     if valid_assets:
@@ -193,7 +192,7 @@ def test_publish(
         assert any(c.args[:5] == ("gh", "release", "delete-asset", TAG, ci.LEGACY_SUMS) for c in run.call_args_list)
         notes = next(arg for c in call.call_args_list for arg in c.args if arg.startswith("body="))
         assert "/actions/runs/1" in notes
-        assert "/fork/patches/v1.17.0/unit-tick.patch" in notes
+        assert "/fork/patches/v1.17.1/unit-tick.patch" in notes
         assert "tenstorrent/ttsim@upstrea" in notes
     else:
         assert publish_calls == []
@@ -203,10 +202,10 @@ def test_local_notes(monkeypatch: pytest.MonkeyPatch) -> None:
     """Local notes keep provenance without linking a GitHub Actions run."""
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.delenv("GITHUB_SERVER_URL", raising=False)
-    args = argparse.Namespace(upstream_tag="v1.17.0", upstream_sha="upstream", candidate="candidate", release_tag=TAG)
+    args = argparse.Namespace(upstream_tag="v1.17.1", upstream_sha="upstream", candidate="candidate", release_tag=TAG)
     notes = ci.release_notes(args, "owner/repo", "123456789")
     assert notes.startswith("Built locally")
-    assert "/blob/123456789/fork/patches/v1.17.0/unit-tick.patch" in notes
+    assert "/blob/123456789/fork/patches/v1.17.1/unit-tick.patch" in notes
     assert "/actions/runs/" not in notes
 
 
