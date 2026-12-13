@@ -1,58 +1,86 @@
-# ttsim fork releases
+# ttsim fork
 
-The [Release workflow](../.github/workflows/release.yml) checks the latest upstream release daily. To test or backfill a supported version, run the workflow with its upstream tag. Set `validate_only` to build, test, and package without publishing. Published tags and assets are immutable. The [fork release page](https://github.com/Stanley5249/ttsim/releases) lists assets and their provenance. The [upstream guide](../README.md) covers simulator usage.
+This fork gives each Tensix tile and Ethernet core one step per clock. Consecutive steps on a core have distinct timestamps. It also works around the Wormhole FP32 reload issue ([TEN-3868 probe](tests/test_fp32_reload.py)).
 
-## Prerequisites
+## Use a release
 
-- [Pixi](https://pixi.prefix.dev/latest/installation/) for the build toolchain and the dev tools.
-- [gh](https://cli.github.com/), authenticated for GitHub reads, to plan and publish.
-- [just](https://just.systems/) and [Bun](https://bun.sh/) for the shared checks; Bun runs oxfmt.
-- [rattler-build](https://rattler-build.prefix.dev/), only to package locally.
+Download the standalone libraries or Conda package from [Releases](https://github.com/Stanley5249/ttsim/releases). Both require an x86-64-v3 CPU and glibc 2.34 or newer.
 
-Install the global tools with `pixi global install gh just bun rattler-build`. Run the dev tools in `fork/` with `pixi run`, such as `pixi run pytest`.
+- Choose `libttsim_wh.so` for one Wormhole chip or `libttsim_wh_x2.so` for an N300 when the release includes it.
+- For TT-Metal, put the matching `soc_descriptor.yaml` beside the simulator library.
+- For other workloads, follow the [upstream guide](../README.md).
+
+Use simulator ticks to check execution order. Measure latency on hardware.
+
+To verify an asset, use `gh release verify-asset <fork-tag> <file> --repo Stanley5249/ttsim`.
 
 ## Patch maintenance
 
-| Upstream tags | Patch                                            |
-| ------------- | ------------------------------------------------ |
-| `v1.16.0`     | [v1.16.0 patch](patches/v1.16.0/unit-tick.patch) |
-| `v1.17.1`     | [v1.17.1 patch](patches/v1.17.1/unit-tick.patch) |
-| `v1.18.0`     | [v1.18.0 patch](patches/v1.18.0/unit-tick.patch) |
+Find supported tags in `PATCHES` in [release.py](scripts/release.py). Release notes identify the patch blob and build commit.
 
-All patches give each Tensix tile and eth core one step per clock and cover the Wormhole FP32 reload workaround (TEN-3868). Release notes record the patch blob and build commit.
-
-For a new upstream tag, try the latest patch. If it conflicts, port it with `git am -3` and regenerate the patch using the command in [release.py](scripts/release.py). Add the tag and patch path to `PATCHES` in the same script. Drop an older tag and its patch once no consumer needs it rebuilt; its published releases stay.
+1. Try the latest [patch](patches/) on the new tag.
+2. If it conflicts, port it with `git am -3`. Regenerate it with the command at the top of the script.
+3. Add the tag and patch path to `PATCHES`. Keep older patches while consumers need to rebuild those versions.
 
 ## Build and test
 
-Run `just fork/check` from the repository root, or `just check` in `fork/`, to check formatting, lint, types, and release decisions; `just fork/fmt` formats only fork-owned files, which the root `.oxfmtrc.json` lists. The [Build workflow](../.github/workflows/build.yml) builds the latest upstream candidate by default and checks the wall clock on Wormhole and Blackhole.
-
-To build locally, run these from the repository root. Replace the tag to test a different supported version.
+[Install Pixi](https://pixi.prefix.dev/latest/installation/) and run the checks from the repository root.
 
 ```sh
+pixi global install just bun
+just fork/check
+```
+
+Use `just fork/fmt` to format fork files. To run only the release tests, use `pixi run pytest` in `fork/`.
+
+### Build a candidate locally
+
+Use Python 3.10 or newer and authenticate the [GitHub CLI](https://cli.github.com/) for reads. Replace the example tag with the version you want to test.
+
+```sh
+pixi global install gh
+gh auth status
 GITHUB_REPOSITORY=Stanley5249/ttsim fork/scripts/release.py plan v1.18.0
 (cd fork && pixi run build -- -j 4)
 ```
 
-Use a fresh candidate, or run `pixi run build -- -c` after a toolchain change. Remove the candidate before running `plan` again with `git worktree remove candidate`. Add `--force` if build outputs remain. The [FP32 probe](tests/test_fp32_reload.py) runs in a separate TTNN environment when the FP32 patch changes.
+`plan` creates `candidate/` at the repository root. The build writes `libttsim.so` under `candidate/src/_out/<variant>/`. Follow the [Collect Libraries step](../.github/workflows/build.yml) to copy and rename the files for packaging.
+
+After a toolchain change, start with a fresh candidate or run `pixi run build -- -c` in `fork/`. Before repeating `plan`, check the candidate for work you need to keep, then run `git worktree remove candidate`. Use `--force` only for disposable build outputs.
+
+When the FP32 patch changes, run the [FP32 probe](tests/test_fp32_reload.py) in a separate TTNN environment.
+
+The [Build workflow](../.github/workflows/build.yml) checks the wall clock on Wormhole and Blackhole.
 
 ## Conda package
 
-The [Conda recipe](conda/recipe.yaml) packages the standalone libraries from the build. Both release formats require an x86-64-v3 CPU and glibc 2.34 or newer. TT-Metal consumers provide their own `soc_descriptor.yaml` beside the simulator library.
+The [recipe](conda/recipe.yaml) packages the standalone libraries. Export these variables before building.
 
-For local packaging, set `TTSIM_DIST` to the absolute path of the directory of collected `libttsim_<variant>.so` files and `RELEASE_TAG` to the fork tag (use `<upstream-tag>-conda.0` for local validation).
+- `TTSIM_DIST` is the absolute path to the directory of collected `libttsim_<variant>.so` files.
+- `RELEASE_TAG` is the fork tag. Use `<upstream-tag>-conda.0` for local validation.
 
 ```sh
+pixi global install rattler-build
 rattler-build build --recipe fork/conda/recipe.yaml --output-dir conda
 ```
 
-To verify a downloaded asset, run `gh release verify-asset <fork-tag> <file> --repo Stanley5249/ttsim`.
+## Releases
 
-To publish locally, use a pushed fork checkout and an authenticated `gh`. Put the Conda package beside the collected libraries in a release directory. Remove the candidate worktree, then pass the four values from `plan` and the release directory to `release.py publish`:
+The [Release workflow](../.github/workflows/release.yml) checks the latest upstream release daily. To backfill a supported version, dispatch the workflow with its upstream tag. Set `validate_only` to build, test and package without publishing.
+
+### Publish locally
+
+Use a pushed checkout and a GitHub account with write access. Published tags and assets are immutable.
+
+1. Check the output of `plan`. Stop if `release_tag` is empty because the build is already published.
+2. Put the Conda package beside the collected libraries in a release directory and remove the candidate worktree.
+3. Set `DIST_DIRECTORY` to the release directory and paste the four assignments printed by `plan` into the same shell after checking their values.
 
 ```sh
 GITHUB_REPOSITORY=Stanley5249/ttsim fork/scripts/release.py publish \
-  <release-tag> <upstream-tag> <upstream-sha> <candidate-sha> <dist-directory>
+  "${release_tag:?}" "${upstream_tag:?}" "${upstream_sha:?}" "${candidate:?}" "${DIST_DIRECTORY:?}"
 ```
 
-Publishing in CI requires the GitHub App configured in the Release workflow (`RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`). The app needs Contents and Workflows write access because a release tag may include different workflow files from the default branch.
+### Publish in CI
+
+The release job requires the GitHub App configured in the Release workflow (`RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`). The app needs Contents and Workflows write access because a release tag may include different workflow files from the default branch.
