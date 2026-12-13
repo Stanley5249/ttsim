@@ -34,6 +34,7 @@ PATCH_DIR = Path(__file__).resolve().parents[1] / "patches"
 PATCHES = {
     "v1.16.0": "v1.16.0/unit-tick.patch",
     "v1.17.1": "v1.17.1/unit-tick.patch",
+    "v1.18.0": "v1.18.0/unit-tick.patch",
 }
 CANDIDATE_DIR = "candidate"
 COMMITTER = {

@@ -17,6 +17,7 @@ Install the global tools with `pixi global install gh just bun rattler-build`. R
 | ------------- | ------------------------------------------------ |
 | `v1.16.0`     | [v1.16.0 patch](patches/v1.16.0/unit-tick.patch) |
 | `v1.17.1`     | [v1.17.1 patch](patches/v1.17.1/unit-tick.patch) |
+| `v1.18.0`     | [v1.18.0 patch](patches/v1.18.0/unit-tick.patch) |
 
 All patches give each Tensix tile and eth core one step per clock and cover the Wormhole FP32 reload workaround (TEN-3868). Release notes record the patch blob and build commit.
 
@@ -29,7 +30,7 @@ Run `just fork/check` from the repository root, or `just check` in `fork/`, to c
 To build locally, run these from the repository root. Replace the tag to test a different supported version.
 
 ```sh
-GITHUB_REPOSITORY=Stanley5249/ttsim fork/scripts/release.py plan v1.17.1
+GITHUB_REPOSITORY=Stanley5249/ttsim fork/scripts/release.py plan v1.18.0
 (cd fork && pixi run build -- -j 4)
 ```
 
