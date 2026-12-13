@@ -2,8 +2,6 @@
 
 The [Release workflow](../.github/workflows/release.yml) checks the latest upstream release daily. To test or backfill a supported version, run the workflow with its upstream tag. Set `validate_only` to build, test, and package without publishing. Published tags and assets are immutable. The [fork release page](https://github.com/Stanley5249/ttsim/releases) lists assets and their provenance. The [upstream guide](../README.md) covers simulator usage.
 
-Use the [`tenstorrent` skill](https://github.com/Stanley5249/tt-skills/blob/main/skills/tenstorrent/SKILL.md) for interpreting simulator traces. Review changes to fork documentation with `unslop` when available.
-
 ## Prerequisites
 
 - [Pixi](https://pixi.prefix.dev/latest/installation/) for the build toolchain and the dev tools.
