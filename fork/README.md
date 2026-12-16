@@ -16,11 +16,11 @@ To verify an asset, use `gh release verify-asset <fork-tag> <file> --repo Stanle
 
 ## Patch maintenance
 
-Find supported tags in `PATCHES` in [release.py](scripts/release.py). Release notes identify the patch blob and build commit.
+Starting with v1.18.0, the [release planner](scripts/release.py) uses the newest patch at or before the upstream version within the same major version. Compatible releases need no PR. Earlier releases require an exact match in `LEGACY_TAGS`.
 
-1. Try the latest [patch](patches/) on the new tag.
-2. If it conflicts, port it with `git am -3`. Regenerate it with the command at the top of the script.
-3. Add the tag and patch path to `PATCHES`. Keep older patches while consumers need to rebuild those versions.
+If surrounding lines change, Git tries a three-way merge. The planner checks that the same files gain and lose the same lines. A conflict or a patch that upstream has partly or fully adopted stops the release.
+
+Review the upstream changes and port only what is still needed. Save the result as `fork/patches/<tag>/unit-tick.patch` with the command at the top of the script. Add the first tag that needs it to `PATCH_BASES`. Keep earlier patches for rebuilds. Review the patch again at each new major version.
 
 ## Build and test
 

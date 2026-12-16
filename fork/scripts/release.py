@@ -31,12 +31,8 @@ from typing import NoReturn, TypedDict
 UPSTREAM_REPO = "tenstorrent/ttsim"
 UPSTREAM_URL = f"https://github.com/{UPSTREAM_REPO}"
 PATCH_DIR = Path(__file__).resolve().parents[1] / "patches"
-PATCHES = {
-    "v1.16.0": "v1.16.0/unit-tick.patch",
-    "v1.17.1": "v1.17.1/unit-tick.patch",
-    "v1.18.0": "v1.18.0/unit-tick.patch",
-    "v1.19.0": "v1.18.0/unit-tick.patch",
-}
+LEGACY_TAGS = {"v1.16.0", "v1.17.1"}
+PATCH_BASES = ("v1.18.0",)
 CANDIDATE_DIR = "candidate"
 COMMITTER = {
     "GIT_COMMITTER_NAME": "github-actions[bot]",
@@ -173,17 +169,29 @@ def resolve_upstream(tag: str) -> str:
 
 
 def patch_for_tag(tag: str) -> Path:
-    """Return the unit-tick patch for a supported upstream tag."""
-    if tag not in PATCHES:
-        die(f"no unit-tick patch for upstream {tag}; add it to PATCHES in release.py")
-    return PATCH_DIR / PATCHES[tag]
+    """Use the newest patch at or before the tag within the same major version."""
+    if tag in LEGACY_TAGS:
+        return PATCH_DIR / tag / "unit-tick.patch"
+    if VERSION.fullmatch(tag):
+        target = version(tag)
+        for base in sorted(PATCH_BASES, key=version, reverse=True):
+            start = version(base)
+            if start[0] == target[0] and start <= target:
+                return PATCH_DIR / base / "unit-tick.patch"
+    die(f"no unit-tick patch for upstream {tag}; see fork/README.md")
+
+
+def edits(diff: str) -> list[str]:
+    """Keep file names and changed lines, ignoring mail headers and context."""
+    return [
+        line
+        for line in diff.partition("diff --git ")[2].splitlines()
+        if line.startswith(("+", "-"))
+    ]
 
 
 def make_candidate(tag: str, upstream_sha: str) -> str:
-    """Check out upstream_sha in a worktree and apply the patch.
-
-    Anything but a clean apply fails.
-    """
+    """Allow context drift only if the candidate makes exactly the patch edits."""
     patch = patch_for_tag(tag)
     run(
         "git",
@@ -197,6 +205,7 @@ def make_candidate(tag: str, upstream_sha: str) -> str:
     applied = run(
         "git",
         "am",
+        "--3way",
         "--committer-date-is-author-date",
         str(patch),
         cwd=CANDIDATE_DIR,
@@ -225,6 +234,12 @@ def make_candidate(tag: str, upstream_sha: str) -> str:
             f"{patch} does not apply to upstream {tag} ({upstream_sha}):\n"
             f"{applied.stdout}{applied.stderr}"
         )
+    diff = run(
+        "git", "diff", "--no-color", upstream_sha, "HEAD", cwd=CANDIDATE_DIR
+    ).stdout
+    expected = edits(patch.read_text(encoding="utf-8"))
+    if not expected or edits(diff) != expected:
+        die(f"upstream {tag} ({upstream_sha}) needs review: edits differ from {patch}")
     return git("rev-parse", "HEAD", cwd=CANDIDATE_DIR)
 
 
