@@ -65,6 +65,11 @@ def test_highest_version_ignores_draft_and_prerelease(
         ("v1.16.0", "v1.16.0/unit-tick.patch"),
         ("v1.17.1", "v1.17.1/unit-tick.patch"),
         ("v1.18.0", "v1.18.0/unit-tick.patch"),
+        ("v1.19.0", "v1.18.0/unit-tick.patch"),
+        ("v1.20.1", "v1.18.0/unit-tick.patch"),
+        ("v1.100.0", "v1.18.0/unit-tick.patch"),
+        ("v1.19.0-rc1", None),
+        ("v2.0.0", None),
         ("v1.15.1", None),
         ("v1.17.0", None),
     ],
@@ -76,6 +81,45 @@ def test_patch_for_tag(tag: str, patch: str | None) -> None:
             ci.patch_for_tag(tag)
     else:
         assert ci.patch_for_tag(tag) == ci.PATCH_DIR / patch
+
+
+def test_new_patch_preserves_backfills(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A port only changes releases at or after its first tag."""
+    monkeypatch.setattr(ci, "PATCH_BASES", ("v1.18.0", "v1.20.1"))
+    assert ci.patch_for_tag("v1.20.0") == ci.PATCH_DIR / "v1.18.0/unit-tick.patch"
+    assert ci.patch_for_tag("v1.20.1") == ci.PATCH_DIR / "v1.20.1/unit-tick.patch"
+    assert ci.patch_for_tag("v1.21.0") == ci.PATCH_DIR / "v1.20.1/unit-tick.patch"
+
+
+def test_three_way_apply(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Accept changed context but stop if upstream already made one edit."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(ci, "UPSTREAM_URL", str(tmp_path))
+    patch = tmp_path / "test.patch"
+    monkeypatch.setattr(ci, "patch_for_tag", Mock(return_value=patch))
+    ci.git("init")
+    ci.git("config", "user.name", "Test")
+    ci.git("config", "user.email", "test@example.org")
+    source = tmp_path / "source"
+    other = tmp_path / "other"
+    source.write_text("context\nkeep\nold\n")
+    other.write_text("before\n")
+    ci.git("add", "source", "other")
+    ci.git("commit", "-m", "base")
+    source.write_text("context\nkeep\nnew\n")
+    other.write_text("after\n")
+    ci.git("commit", "-am", "patch")
+    patch.write_text(ci.git("format-patch", "--no-signature", "--stdout", "-1") + "\n")
+    ci.git("checkout", "--detach", "HEAD^")
+    source.write_text("changed\nkeep\nold\n")
+    ci.git("commit", "-am", "change context")
+    ci.make_candidate("v1.19.0", ci.git("rev-parse", "HEAD"))
+    assert Path("candidate/source").read_text() == "changed\nkeep\nnew\n"
+    ci.git("worktree", "remove", "candidate")
+    other.write_text("after\n")
+    ci.git("commit", "-am", "adopt one edit")
+    with pytest.raises(SystemExit):
+        ci.make_candidate("v1.19.0", ci.git("rev-parse", "HEAD"))
 
 
 def test_moved_upstream_tag_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
